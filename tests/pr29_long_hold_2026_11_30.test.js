@@ -164,5 +164,22 @@ chk(pl('37780', R1, onH(3)) === '📘 深掘り: あり (11/12) — 買ったら
 chk(FORBID.every(w => !pl('37780', R1, []).includes(w)), '売買をすすめる言葉が無い (🧮)');
 chk(/lhPretradeLine\(code5\)/.test(grab('renderPretrade')), 'renderPretrade が 1 行を出す');
 
+console.log('--- AI の売買の目安 v2 ---');
+vm.runInContext([constBlock('RULE_STOP_PCT'), constBlock('RULE_TIME_STOP_BD'), grab('aiWeekdaysBetween'), grab('aiRuleLines')].join('\n'), sb);
+chk(/const AI_GUIDANCE_VERSION = 'v2';/.test(all), '版 v2');
+const princ2 = all.slice(all.indexOf('const AI_GUIDANCE_PRINCIPLES'), all.indexOf('const AI_GUIDANCE_SYSTEM'));
+const sys2 = all.slice(all.indexOf('const AI_GUIDANCE_SYSTEM'), all.indexOf('const AI_EXIT_SCHEMA'));
+const pr1 = princ2.split('\n').find(l => l.startsWith("  '[1]")) || '';
+const pr4 = princ2.split('\n').find(l => l.startsWith("  '[4]")) || '';
+chk(pr1.includes('前日の終値') && pr1.includes('下回ったら') && pr1.includes('「損切り」') && pr1.includes('場中に触れただけ') && pr1.includes('保険') && pr1.includes('−12%') && pr1.includes('100%'), '[1] 前日の終値で −8%・保険 −12%・合計 100%');
+chk(pr4.includes('10 営業日') && pr4.includes('📘 長期') && pr4.includes('期限で撤退を考えず') && pr4.includes('増収増益が続いているか'), '[4] スイングは 10 営業日・📘 長期は決算の事実と値段の線');
+chk(sys2.includes('(📘 長期の建玉は除く)'), '指示文の「保有は数日〜数週間」に長期を除く');
+const lhHold = { cd: '3778', sh: 100, bp: 1000, dt: '2026-11-02', type: 'spot', lh: { on: '2026-11-04', bp: 1000, sh: 100, dt: '2026-11-02', k: 'k' } };
+sb.__l = lhHold; sb.__s = Object.assign({}, lhHold, { lh: undefined });
+const rl = run("aiRuleLines(__l, 1010, '2026-11-30')"), rs = run("aiRuleLines(__s, 1010, '2026-11-30')");
+chk(rl.heldBd === null && !rl.states.some(s => s.key === 'time'), '📘 長期は保有日数の線 (heldBd・⏰) を出さない');
+chk(rs.heldBd > 10 && rs.states.some(s => s.key === 'time'), 'スイングは保有日数の線 (⏰) が残る');
+chk(rl.stop === 920 && rl.r1 === 1080, '長期でも値段の線 (−8%・+1R) は同じ');
+
 console.log(bad ? `\nRESULT: ${bad} NG` : '\nRESULT: OK');
 process.exit(bad ? 1 : 0);

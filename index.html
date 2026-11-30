@@ -4982,7 +4982,7 @@ async function callResearch(prompt, sys, history, maxTokens) {
 //  - 目安は全部 ai_calls に記録して非公開リポへ書き出す → 30 件たまったら「目安どおりなら」を採点 (設計は後で)。
 //  - 以前 AI (2 世代前) に候補を選ばせた記録 (検証C) は勝率 28%・−0.25R。画面にも「未検証」と出す。
 // ============================================================
-const AI_GUIDANCE_VERSION = 'v1';
+const AI_GUIDANCE_VERSION = 'v2';
 const RULE_STOP_PCT = 0.08;       // ボットの config と同じ −8%
 const RULE_TIME_STOP_BD = 10;     // 10 営業日 (+0.5R 以上なら延長可)
 const AI_CALLS_KEY = 'tj_ai_calls';
@@ -4990,17 +4990,17 @@ const AI_CALLS_MAX = 500;
 const AI_UNVERIFIED_NOTE = 'AI の意見・未検証 (以前 AI に選ばせた記録は勝率 28%)・外れることがあります。決めるのは自分です。';
 const AI_GUIDANCE_PRINCIPLES =
   '【考え方の土台 ' + AI_GUIDANCE_VERSION + ' (上ほど強い)】\n' +
-  '[1] 損を小さく: ルールの状態に「−8% の線に到達」か「自分の損切りに到達」があれば、目安は必ず「損切り」。損切りラインを遠ざけない・ナンピンしない (−8% は +8.7% で戻るが −15% は +17.6% 要る)。\n' +
+  '[1] 損を小さく: 終値で −8% (前日の終値) を下回ったら、または自分の損切りに到達したら、目安は必ず「損切り」(場中に触れただけでは決めない)。SBI の保険の逆指値は買値の −12%、持ち株の合計は資産の 100% まで。損切りラインを遠ざけない・ナンピンしない (−8% は +8.7% で戻るが −15% は +17.6% 要る)。\n' +
   '[2] 買った根拠 (上昇の流れ・押し目の形・決算の裏付け) が崩れた事実があれば、−8% の前でも撤退を考える。\n' +
   '[3] 利を伸ばす: +1R 以上なら損切りは買値へ、+2R で一部利確、勢いが続く間は残りを持つ。早すぎる小さな利確を避ける。\n' +
-  '[4] 10 営業日たっても伸びなければ (+0.5R 未満) 撤退を考える。\n' +
+  '[4] スイングは 10 営業日たっても伸びなければ (+0.5R 未満) 撤退を考える。📘 長期の建玉は期限で撤退を考えず、決算の事実 (増収増益が続いているか) と値段の線 (−8%・保険の −12%) で考える。\n' +
   '[5] 決算・権利落ちが近ければ、そのリスクを書く (窓が開くと −8% で切れない)。\n' +
   '[6] 地合いが caution 以上なら新規は控えめに、halt は新規なし。\n' +
   '[7] 勝率より期待値 (R で考える)。勝率 50% でも損益比 1:2 なら資産は増える。\n' +
   '[8] 逆張り・売買のしすぎをしない。迷ったら見送る。新しい候補は渡した機械の候補の中からだけ。\n' +
   '[9] 事実と意見を分ける。数字は渡したものだけを使い、計算し直さない。渡していない株価・日付・ニュースを作らない。';
 const AI_GUIDANCE_SYSTEM =
-  'あなたは日本株スイングトレード (損切り −8%・損益比 1:2・保有は数日〜数週間) の「売買の目安」を出す AI です。' +
+  'あなたは日本株スイングトレード (損切り −8%・損益比 1:2・保有は数日〜数週間 (📘 長期の建玉は除く)) の「売買の目安」を出す AI です。' +
   'あなたの目安は未検証の意見で、最終判断はユーザーです。「必ず」「確実」のような外れない前提の言い方はしません。\n' +
   AI_GUIDANCE_PRINCIPLES + '\n' +
   '理由はそれぞれ 1 文で、先頭に根拠の番号を [1] のように付けます。';
@@ -5046,7 +5046,8 @@ function aiRuleLines(h, cp, today) {
   const stop = Math.round(bp - dir * r), r1 = Math.round(bp + dir * r), r2 = Math.round(bp + dir * 2 * r);
   const sl = Number(h.sl) > 0 ? Number(h.sl) : null;
   const rNow = Math.round((price - bp) * dir / r * 100) / 100;
-  const heldBd = (!h.dt_unknown && h.dt) ? aiWeekdaysBetween(h.dt, today) : null;
+  // 📘 長期の建玉は期限で見ない (保有日数の線を出さない)
+  const heldBd = (!lhOn(h) && !h.dt_unknown && h.dt) ? aiWeekdaysBetween(h.dt, today) : null;
   const below = (line) => dir > 0 ? price <= line : price >= line;
   const above = (line) => dir > 0 ? price >= line : price <= line;
   const states = [];

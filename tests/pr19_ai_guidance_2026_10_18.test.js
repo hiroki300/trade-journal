@@ -44,7 +44,7 @@ vm.runInContext([
   constLine('RULE_STOP_PCT'), constLine('RULE_TIME_STOP_BD'), "const TODAY = '2026-10-18';",
   grab('_escape'), grab('typeLabel'), grab('_num'), grab('_normType'),
   grab('aiNormalizeCall'), grab('aiWeekdaysBetween'), grab('aiRuleLines'), grab('aiRuleConflict'),
-  grab('aiUpsertCall'), grab('aiCode5'), grab('aiCandidatesForReview'), grab('aiFilterReview'),
+  grab('aiUpsertCall'), grab('aiCode5'), grab('lhOn'), grab('aiCandidatesForReview'), grab('aiFilterReview'),
   grab('markUnseen'), grab('normStockCode'), grab('isValidStockCode'), grab('isMarketLabel'), grab('applyHoldImport'), grab('aiCitationsText'),
 ].join('\n'), sb);
 const run = c => vm.runInContext(c, sb);
@@ -152,8 +152,9 @@ chk(note.includes('未検証') && note.includes('28%'), '画面に「未検証�
 const princ = all.slice(all.indexOf('const AI_GUIDANCE_PRINCIPLES'), all.indexOf('const AI_GUIDANCE_SYSTEM'));
 chk([1, 2, 3, 4, 5, 6, 7, 8, 9].every(n => princ.includes(`[${n}]`)), '考え方の土台は 9 つ ([1]〜[9])');
 chk(princ.includes('目安は必ず「損切り」') && princ.includes('ナンピンしない'), '[1] −8% に届いたら目安は損切り・ナンピンしない');
+chk(princ.includes('前日の終値') && princ.includes('場中に触れただけ') && princ.includes('−12%') && princ.includes('100%'), '[1] v2: 終値で判定・保険 −12%・合計 100%');
 chk(princ.includes('渡した機械の候補の中からだけ'), '[8] 新しい候補は機械の候補の中からだけ');
-chk(/const AI_GUIDANCE_VERSION = 'v1';/.test(all), '版 v1 (正本の説明書の版と同じ)');
+chk(/const AI_GUIDANCE_VERSION = 'v2';/.test(all), '版 v2 (正本の説明書の版と同じ)');
 
 console.log('--- 出典の原文を並べる (Claude の Web 検索) ---');
 const cit = run(`aiCitationsText([{citations:[{url:'https://a.example/x', title:'A', cited_text:'原文の抜き出し'},
