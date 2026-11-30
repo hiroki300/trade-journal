@@ -151,5 +151,18 @@ const FORBID = ['買え', '売れ', '狙い目', 'おすすめ', '推奨', '割�
 const ui = grab('lhCardHtml') + grab('tLH');
 chk(FORBID.every(w => !ui.includes(w)), '売買をすすめる言葉が無い');
 
+console.log('--- 🧮 買う前の確認の 1 行 ---');
+vm.runInContext(grab('lhPretradeLine'), sb);
+const pl = (code5, rows, H0) => { sb._deepDivesData = rows === null ? null : { rows }; sb.H = H0 || []; sb.__cd = code5; return run('lhPretradeLine(__cd)'); };
+const onH = n => Array.from({ length: n }, (_, i) => mk({ cd: String(1000 + i), lh: { on: '2026-11-26', bp: 1000, sh: 100, dt: '2026-11-25', k: 'k' + i } }));
+const R1 = [{ code: '37780', first_made_on: '2026-11-12' }];
+chk(pl('37780', R1, onH(1)) === '📘 深掘り: あり (11/12) — 買ったら 3 営業日以内に長期にできます (長期 1/3)', 'あり: 日付 M/D と 長期 1/3');
+chk(pl('37780', [{ code: '99990', first_made_on: '2026-11-12' }], []) === '📘 深掘り: なし — このままだと長期にはできません (👀 に入れると、上位 800 社なら翌朝に深掘りができます)', 'なし: 行が無い');
+chk(pl('37780', [{ code: '37780', first_made_on: '' }], []).startsWith('📘 深掘り: なし'), 'なし: first_made_on が空');
+chk(pl('37780', null, []).startsWith('📘 深掘り: なし'), 'なし: deep_dives 未読み込み (fail-closed)');
+chk(pl('37780', R1, onH(3)) === '📘 深掘り: あり (11/12) — 買ったら 3 営業日以内に長期にできます (長期 3/3・空きなし)', '上限: 長期 3/3・空きなし');
+chk(FORBID.every(w => !pl('37780', R1, []).includes(w)), '売買をすすめる言葉が無い (🧮)');
+chk(/lhPretradeLine\(code5\)/.test(grab('renderPretrade')), 'renderPretrade が 1 行を出す');
+
 console.log(bad ? `\nRESULT: ${bad} NG` : '\nRESULT: OK');
 process.exit(bad ? 1 : 0);

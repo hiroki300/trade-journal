@@ -3747,6 +3747,16 @@ function _lhCtx(h) {
     hol: _ssHolidays(),
   };
 }
+// 🧮 買う前の確認の 1 行: 深掘りがあるか (あり=買ったら 3 営業日以内に 📘 にできる) と長期の空き。deep_dives.json が無い・行が無いなら「なし」 (fail-closed)
+function lhPretradeLine(code5) {
+  const rows = (window._deepDivesData && window._deepDivesData.rows) || [];
+  const c4 = String(code5 || '').slice(0, 4);
+  const row = rows.find(r => String(r.code || '').slice(0, 4) === c4);
+  const first = row && row.first_made_on;
+  if (!first) return '📘 深掘り: なし — このままだと長期にはできません (👀 に入れると、上位 800 社なら翌朝に深掘りができます)';
+  const n = (Array.isArray(H) ? H : []).filter(x => lhOn(x)).length;
+  return '📘 深掘り: あり (' + pcMd(first).replace(/\(.\)$/, '') + ') — 買ったら 3 営業日以内に長期にできます (長期 ' + n + '/' + LH_MAX + (n >= LH_MAX ? '・空きなし' : '') + ')';
+}
 // 保有カードの 📘 の行 (現物の建玉だけ。優待・信用は出さない)
 function lhCardHtml(h, i) {
   if ((h.type || 'spot') !== 'spot' || h.yutai) return '';
@@ -3939,6 +3949,7 @@ function renderPretrade() {
                  : '<div style="font-size:12px;color:var(--t3);line-height:1.6">決算日・権利落ちはこのデータに無い銘柄です (👀・建玉・押し目の候補だけ)。会社の IR で確かめてください。</div>';
   if (res.earnings) h += '<div style="font-size:10px;color:var(--t3)">決算日は前年の同じ四半期の開示日からの推定です。</div>';
   h += _marketScheduleHtml((window._pullbackData || {}).market_schedule);
+  h += '<div style="font-size:12px;margin-top:8px;line-height:1.6">' + _escape(lhPretradeLine(code5)) + '</div>';
   h += '<div style="font-size:10px;color:var(--t3);margin-top:6px;line-height:1.5">※ 算術と、今の売買ルールとの照合です。売買の判断はご自身で。</div>';
   out.innerHTML = h;
 }
