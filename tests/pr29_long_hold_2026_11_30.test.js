@@ -181,5 +181,28 @@ chk(rl.heldBd === null && !rl.states.some(s => s.key === 'time'), '📘 長期�
 chk(rs.heldBd > 10 && rs.states.some(s => s.key === 'time'), 'スイングは保有日数の線 (⏰) が残る');
 chk(rl.stop === 920 && rl.r1 === 1080, '長期でも値段の線 (−8%・+1R) は同じ');
 
+console.log('--- 損切りは前日の終値で決める (STATUS §4-27 ④) ---');
+vm.runInContext(grab('aiLastClose') + grab('aiRuleConflict'), sb);
+const sw = { cd: '3778', sh: 100, bp: 1000, dt: '2026-11-25', type: 'spot' };
+sb.__w = sw;
+const st1 = run("aiRuleLines(__w, 900, '2026-11-30', {c: 910, as_of: '2026-11-27'})").states;
+chk(st1[0].key === 'stop' && st1[0].label.includes('前日の終値 (11/27)') && st1[0].label.includes('ルールでは損切り'), '終値が線の下 → 🛑 (終値の日付つき)');
+const st2 = run("aiRuleLines(__w, 900, '2026-11-30', {c: 950, as_of: '2026-11-27'})").states;
+chk(st2.length === 1 && st2[0].key === 'intraday' && st2[0].label.includes('場中の値は −8% の線の下') && !st2[0].label.includes('🛑'), '終値は線の上・現値は下 → 中立の 1 行 (🛑 にしない)');
+const st3 = run("aiRuleLines(__w, 900, '2026-11-30')").states;
+chk(st3.length === 1 && st3[0].key === 'intraday', '終値なし → 中立の 1 行');
+sb.__w2 = Object.assign({}, sw, { sl: 970 });
+chk(run("aiRuleLines(__w2, 960, '2026-11-30', {c: 965, as_of: '2026-11-27'})").states[0].key === 'sl', '自分の損切りも終値で 🛑');
+chk(run("aiRuleLines(__w2, 960, '2026-11-30', {c: 990, as_of: '2026-11-27'})").states[0].key === 'intraday', '自分の損切り: 終値が上なら中立');
+chk(run("aiRuleConflict('継続', {states: [{key: 'intraday'}]})") === '', '中立の状態では「継続」を ⚠️ にしない');
+chk(run("aiRuleConflict('継続', {states: [{key: 'stop'}]})").startsWith('⚠️'), '🛑 なら「継続」は ⚠️');
+sb._pc = { payload: { as_of: '2026-11-27', stocks: { '37780': { c: 910 } } } };
+const lc = run("aiLastClose({cd: '3778'})");
+chk(lc && lc.c === 910 && lc.as_of === '2026-11-27', 'aiLastClose は読み込み済みの pretrade から終値を読む');
+chk(run("aiLastClose({cd: '9999'})") === null, '銘柄が無ければ null');
+sb._pc = null;
+chk(run("aiLastClose({cd: '3778'})") === null, '未読み込みなら null (取りに行かない)');
+chk(princ2.includes('場中の値は') && /ルールの状態が「場中の値は/.test(princ2), '指示文: 中立の状態は損切りと決めつけない');
+
 console.log(bad ? `\nRESULT: ${bad} NG` : '\nRESULT: OK');
 process.exit(bad ? 1 : 0);

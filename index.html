@@ -2545,7 +2545,7 @@ async function analyzeHolding(cd) {
   }
   const today = ymdJST();
   const cp = h.cp || h.bp;
-  const rule = aiRuleLines(h, cp, today);
+  const rule = aiRuleLines(h, cp, today, aiLastClose(h));
   panel.style.whiteSpace = 'normal';
   panel.innerHTML = aiRuleBoxHTML(h, rule) +
     '<div class="aih-res" style="margin-top:8px;border:1px solid var(--border);border-radius:8px;padding:10px;background:#fff;font-size:12px;line-height:1.7">🔎 調べ物を読み込み中… (約10〜20秒)</div>' +
@@ -4531,7 +4531,7 @@ async function doRev() {
   const aiBody = aiCard.querySelector('.rbody');
   try {
     if (!CK) throw new Error('Claude のキーが未設定です (🔑API設定)');
-    const hs = H.filter(h => h && h.cd && !h.yutai).map(h => ({h, rule: aiRuleLines(h, h.cp || h.bp, today)}));
+    const hs = H.filter(h => h && h.cd && !h.yutai).map(h => ({h, rule: aiRuleLines(h, h.cp || h.bp, today, aiLastClose(h))}));
     const cands = aiCandidatesForReview(window._pullbackData, 10);
     const macro = window._macroData && window._macroData.summary;
     const raw = await callClaude(aiReviewPrompt(hs, cands, research, today, macro), AI_GUIDANCE_SYSTEM, null, 12000,
@@ -4983,14 +4983,14 @@ async function callResearch(prompt, sys, history, maxTokens) {
 //  - 以前 AI (2 世代前) に候補を選ばせた記録 (検証C) は勝率 28%・−0.25R。画面にも「未検証」と出す。
 // ============================================================
 const AI_GUIDANCE_VERSION = 'v2';
-const RULE_STOP_PCT = 0.08;       // ボットの config と同じ −8%
+const RULE_STOP_PCT = 0.08;       // ボットの config と同じ −8%。損切りかは前日の終値で決める (場中に触れただけでは 🛑 にしない)
 const RULE_TIME_STOP_BD = 10;     // 10 営業日 (+0.5R 以上なら延長可)
 const AI_CALLS_KEY = 'tj_ai_calls';
 const AI_CALLS_MAX = 500;
 const AI_UNVERIFIED_NOTE = 'AI の意見・未検証 (以前 AI に選ばせた記録は勝率 28%)・外れることがあります。決めるのは自分です。';
 const AI_GUIDANCE_PRINCIPLES =
   '【考え方の土台 ' + AI_GUIDANCE_VERSION + ' (上ほど強い)】\n' +
-  '[1] 損を小さく: 終値で −8% (前日の終値) を下回ったら、または自分の損切りに到達したら、目安は必ず「損切り」(場中に触れただけでは決めない)。SBI の保険の逆指値は買値の −12%、持ち株の合計は資産の 100% まで。損切りラインを遠ざけない・ナンピンしない (−8% は +8.7% で戻るが −15% は +17.6% 要る)。\n' +
+  '[1] 損を小さく: 終値で −8% (前日の終値) を下回ったら (自分で入れた損切りも前日の終値で判定)、目安は必ず「損切り」(場中に触れただけでは決めない。ルールの状態が「場中の値は…線の下」なら損切りと決めつけず、終値で決める)。SBI の保険の逆指値は買値の −12%、持ち株の合計は資産の 100% まで。損切りラインを遠ざけない・ナンピンしない (−8% は +8.7% で戻るが −15% は +17.6% 要る)。\n' +
   '[2] 買った根拠 (上昇の流れ・押し目の形・決算の裏付け) が崩れた事実があれば、−8% の前でも撤退を考える。\n' +
   '[3] 利を伸ばす: +1R 以上なら損切りは買値へ、+2R で一部利確、勢いが続く間は残りを持つ。早すぎる小さな利確を避ける。\n' +
   '[4] スイングは 10 営業日たっても伸びなければ (+0.5R 未満) 撤退を考える。📘 長期の建玉は期限で撤退を考えず、決算の事実 (増収増益が続いているか) と値段の線 (−8%・保険の −12%) で考える。\n' +
@@ -5037,7 +5037,14 @@ function aiWeekdaysBetween(fromYmd, toYmd) {
 // ルールの線 (純関数・ボットの建玉チェックと同じ物差し)。−8% の線・+1R・+2R は買値から。
 // 自分で入れた損切り (sl) は別に見る。+1R に終値で届いたか (建値ストップ) は終値の履歴が要るので
 // ここでは判定せず、夜の建玉チェック (LINE) を正とする。買値が未確認なら null。
-function aiRuleLines(h, cp, today) {
+// 直近の終値 (🧮 と同じ pretrade.json の読み込み済みの値)。読み込み前・銘柄が無ければ null (取りに行かない)。
+function aiLastClose(h) {
+  const pay = (_pc && _pc.payload) || null;
+  const s = pay && pay.stocks && h ? pay.stocks[pcCode5(h.cd)] : null;
+  return (s && Number(s.c) > 0) ? {c: Number(s.c), as_of: pay.as_of || ''} : null;
+}
+
+function aiRuleLines(h, cp, today, close) {
   const bp = Number(h && h.bp) || 0;
   if (!h || h.bp_unknown || !(bp > 0)) return null;
   const dir = ((h.type || 'spot') === 'margin_short') ? -1 : 1;
@@ -5051,8 +5058,15 @@ function aiRuleLines(h, cp, today) {
   const below = (line) => dir > 0 ? price <= line : price >= line;
   const above = (line) => dir > 0 ? price >= line : price <= line;
   const states = [];
-  if (below(stop)) states.push({key: 'stop', label: '🛑 −8% の線に到達 (ルールでは損切り)'});
-  else if (sl && below(sl)) states.push({key: 'sl', label: '🛑 自分の損切り (' + sl + '円) に到達'});
+  // 損切りは前日の終値で決める。終値が無い・終値は線の上なのに現値が線の下なら、中立の 1 行 (🛑 にしない)
+  const cl = close && Number(close.c) > 0 ? Number(close.c) : null;
+  const clBelow = (line) => cl != null && (dir > 0 ? cl <= line : cl >= line);
+  const mdm = /^\d{4}-(\d{2})-(\d{2})$/.exec(close && close.as_of || '');
+  const md = mdm ? Number(mdm[1]) + '/' + Number(mdm[2]) : '';
+  if (clBelow(stop)) states.push({key: 'stop', label: '🛑 前日の終値 (' + md + ') が −8% の線の下 (ルールでは損切り)'});
+  else if (sl && clBelow(sl)) states.push({key: 'sl', label: '🛑 前日の終値 (' + md + ') が自分の損切り (' + sl + '円) の下'});
+  else if (below(stop)) states.push({key: 'intraday', label: '場中の値は −8% の線の下 (損切りかは終値で決める)'});
+  else if (sl && below(sl)) states.push({key: 'intraday', label: '場中の値は自分の損切り (' + sl + '円) の下 (損切りかは終値で決める)'});
   if (above(r2)) states.push({key: 'r2', label: '🎯 +2R に到達 (ルールでは一部利確)'});
   else if (above(r1)) states.push({key: 'r1', label: '🔒 +1R 以上 (損切りを買値へ。終値で届いたかは夜の LINE が正)'});
   if (heldBd != null && heldBd >= RULE_TIME_STOP_BD && rNow < 0.5) {

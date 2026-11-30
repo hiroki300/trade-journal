@@ -54,16 +54,16 @@ const base = "{cd:'3778', nm:'テスト', sh:200, bp:4000, dt:'2026-10-01', type
 const r = run(`aiRuleLines(${base}, 4000, '2026-10-02')`);
 chk(r.stop === 3680 && r.r1 === 4320 && r.r2 === 4640, '買値 4,000 → −8% の線 3,680・+1R 4,320・+2R 4,640');
 chk(r.states.length === 0 && r.rNow === 0, '買値ちょうどならルールに触れていない (0R)');
-chk(run(`aiRuleLines(${base}, 3600, '2026-10-02')`).states[0].key === 'stop', '−8% より下は 🛑 stop');
+chk(run(`aiRuleLines(${base}, 3600, '2026-10-02', {c:3600, as_of:'2026-10-01'})`).states[0].key === 'stop', '−8% より下は 🛑 stop');
 chk(run(`aiRuleLines(${base}, 4700, '2026-10-02')`).states[0].key === 'r2', '+2R 以上は 🎯 r2');
 chk(run(`aiRuleLines(${base}, 4400, '2026-10-02')`).states[0].key === 'r1', '+1R 以上は 🔒 r1');
 chk(run(`aiRuleLines(${base}, 3700, '2026-10-02')`).states[0].key === 'near', '−8% まで 2% 以内は ⚠️ near');
-const sl = run("aiRuleLines({cd:'3778', sh:100, bp:4000, sl:3800, dt:'2026-10-01'}, 3790, '2026-10-02')");
+const sl = run("aiRuleLines({cd:'3778', sh:100, bp:4000, sl:3800, dt:'2026-10-01'}, 3790, '2026-10-02', {c:3790, as_of:'2026-10-01'})");
 chk(sl.states[0].key === 'sl' && sl.sl === 3800, '自分の損切り (sl) に届けば 🛑 sl');
 const late = run(`aiRuleLines(${base}, 4050, '2026-10-18')`);
 chk(late.heldBd === 11 && late.states.some(s => s.key === 'time'), '10 営業日を超えて +0.5R 未満なら ⏰ time (10/01→10/18 は平日 11 日)');
 chk(!run(`aiRuleLines(${base}, 4200, '2026-10-18')`).states.some(s => s.key === 'time'), '+0.5R 以上なら ⏰ を出さない (延長可)');
-const short = run("aiRuleLines({cd:'1234', sh:100, bp:1000, type:'margin_short', dt:'2026-10-01'}, 1090, '2026-10-02')");
+const short = run("aiRuleLines({cd:'1234', sh:100, bp:1000, type:'margin_short', dt:'2026-10-01'}, 1090, '2026-10-02', {c:1090, as_of:'2026-10-01'})");
 chk(short.stop === 1080 && short.r2 === 840 && short.states[0].key === 'stop', '信用売建は向きが逆 (1,080 で 🛑)');
 chk(run("aiRuleLines({bp:0, bp_unknown:true}, 100, '2026-10-02')") === null, '買値が未確認なら計算しない (null)');
 chk(run("aiRuleLines({bp:4000, dt:'2026-09-01', dt_unknown:true}, 4000, '2026-10-18').heldBd") === null,
@@ -74,7 +74,7 @@ chk(run("aiWeekdaysBetween('2026-10-12', '2026-10-19')") === 5, '月曜→翌月
 chk(run("aiWeekdaysBetween('2026-10-20', '2026-10-18')") === null, '未来の建日は null');
 
 console.log('--- ルールと AI の目安の食い違い ---');
-const stopRule = run(`aiRuleLines(${base}, 3600, '2026-10-02')`);
+const stopRule = run(`aiRuleLines(${base}, 3600, '2026-10-02', {c:3600, as_of:'2026-10-01'})`);
 chk(run(`aiRuleConflict('継続', ${JSON.stringify(stopRule)})`).startsWith('⚠️ ルールでは損切りの位置'), '🛑 なのに「継続」は ⚠️');
 chk(run(`aiRuleConflict('損切り', ${JSON.stringify(stopRule)})`) === '', '🛑 で「損切り」なら食い違いなし');
 const r2Rule = run(`aiRuleLines(${base}, 4700, '2026-10-02')`);
