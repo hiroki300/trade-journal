@@ -5059,7 +5059,9 @@ function aiRuleLines(h, cp, today, close) {
   const above = (line) => dir > 0 ? price >= line : price <= line;
   const states = [];
   // 損切りは前日の終値で決める。終値が無い・終値は線の上なのに現値が線の下なら、中立の 1 行 (🛑 にしない)
-  const cl = close && Number(close.c) > 0 ? Number(close.c) : null;
+  // 建日より前の終値・建日が不明のときの終値は使えない (その日にこの建玉は無かった) → 終値なしと同じ扱い
+  const clOk = close && Number(close.c) > 0 && !h.dt_unknown && h.dt && String(close.as_of || '') >= String(h.dt);
+  const cl = clOk ? Number(close.c) : null;
   const clBelow = (line) => cl != null && (dir > 0 ? cl <= line : cl >= line);
   const mdm = /^\d{4}-(\d{2})-(\d{2})$/.exec(close && close.as_of || '');
   const md = mdm ? Number(mdm[1]) + '/' + Number(mdm[2]) : '';

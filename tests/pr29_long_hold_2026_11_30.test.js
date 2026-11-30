@@ -194,6 +194,14 @@ chk(st3.length === 1 && st3[0].key === 'intraday', '終値なし → 中立の 1
 sb.__w2 = Object.assign({}, sw, { sl: 970 });
 chk(run("aiRuleLines(__w2, 960, '2026-11-30', {c: 965, as_of: '2026-11-27'})").states[0].key === 'sl', '自分の損切りも終値で 🛑');
 chk(run("aiRuleLines(__w2, 960, '2026-11-30', {c: 990, as_of: '2026-11-27'})").states[0].key === 'intraday', '自分の損切り: 終値が上なら中立');
+sb.__b = Object.assign({}, sw, { dt: '2026-11-30' });
+const stB = run("aiRuleLines(__b, 900, '2026-11-30', {c: 910, as_of: '2026-11-27'})");
+chk(stB.states.length === 1 && stB.states[0].key === 'intraday' && !stB.states[0].label.includes('🛑'), '建日より前の終値 → 🛑 にしない (中立)');
+chk(run("aiRuleConflict('継続', " + JSON.stringify({ states: stB.states }) + ")") === '', '建日より前の終値では「継続」を ⚠️ にしない (損切りを強制しない)');
+chk(run("aiRuleLines(__b, 900, '2026-11-30', {c: 910, as_of: '2026-11-30'})").states[0].key === 'stop', '建日と同じ日の終値 → 🛑');
+chk(run("aiRuleLines(__w, 900, '2026-11-30', {c: 910, as_of: '2026-11-27'})").states[0].key === 'stop', '建日より後の終値 → 🛑 (これまでどおり)');
+sb.__u = Object.assign({}, sw, { dt_unknown: true });
+chk(run("aiRuleLines(__u, 900, '2026-11-30', {c: 910, as_of: '2026-11-27'})").states[0].key === 'intraday', '建日が不明 → 終値は使えず中立');
 chk(run("aiRuleConflict('継続', {states: [{key: 'intraday'}]})") === '', '中立の状態では「継続」を ⚠️ にしない');
 chk(run("aiRuleConflict('継続', {states: [{key: 'stop'}]})").startsWith('⚠️'), '🛑 なら「継続」は ⚠️');
 sb._pc = { payload: { as_of: '2026-11-27', stocks: { '37780': { c: 910 } } } };
