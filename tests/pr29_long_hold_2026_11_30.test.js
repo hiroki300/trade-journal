@@ -1,0 +1,130 @@
+/**
+ * 保有カードの「📘 長期」(2026-11-30・stock-checker の長期枠)。
+ *
+ *   node tests/pr29_long_hold_2026_11_30.test.js
+ *
+ * 固定すること:
+ * - 押せる条件 7 つの理由の文 (正本はボット。ここは目安)
+ * - 窓は建日を 0 日目に 3 営業日 (祝日を数えない)
+ * - 📘 は {on, bp, sh} で持ち、買値・株数を直したら効かず LH_KEY からも消える
+ * - 決済した後も LH_KEY から long_hold_on を書き出す・外すと消える
+ * - 👀 に無いと押せない・外れていたら注意を出す
+ */
+'use strict';
+const fs = require('fs'), vm = require('vm'), path = require('path');
+const HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const scripts = [...HTML.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+const all = scripts.join('\n');
+let bad = 0;
+const chk = (ok, label) => { console.log(`  ${ok ? 'OK  ' : 'NG  '}${label}`); if (!ok) bad++; };
+function grab(name) {
+  const i = all.indexOf(`function ${name}(`);
+  if (i < 0) throw new Error(`${name} not found`);
+  let d = 0, k = all.indexOf('{', i);
+  for (; k < all.length; k++) { if (all[k] === '{') d++; else if (all[k] === '}') { d--; if (!d) break; } }
+  return all.slice(i, k + 1);
+}
+const constBlock = name => {
+  const i = all.indexOf('const ' + name + ' =');
+  if (i < 0) throw new Error(name + ' not found');
+  return all.slice(i, all.indexOf(';', i) + 1);
+};
+scripts.forEach((src, i) => { try { new vm.Script(src); } catch (e) { chk(false, `inline <script> #${i} 構文エラー: ${e.message}`); } });
+
+const store = {};
+const calls = { toast: [], pub: 0, sv: 0, confirm: [] };
+const sb = {
+  Date, String, Number, Math, Object, Array, JSON, _pc: { payload: { holidays: ['2026-11-23'] } },
+  localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+  toast: m => calls.toast.push(m), maybeAutoPublish: () => { calls.pub++; }, sv: () => { calls.sv++; }, rHold: () => {},
+  confirm: m => { calls.confirm.push(m); return true; }, KH: 'tj_h5', H: [],
+  ymdJST: () => '2026-12-01',
+  isShortlisted: c => (sb.__sl || []).includes(c),
+};
+sb.window = sb;
+vm.createContext(sb);
+const names = ['pcIsBiz', 'pcAddBiz', 'pcCode5', 'pcMd', 'ssConfirmedOn', '_ssHolidays', 'lhOn', 'lhEligibility', '_lhRead', '_lhWrite', '_lhKey',
+               'lhStored', 'lhSet', 'lhReconcile', '_lhCtx', 'lhCardHtml', 'tLH'];
+vm.runInContext([constBlock('LH_MAX'), constBlock('LH_PICK_BD'), constBlock('LH_KEY'), ...names.map(grab)].join('\n'), sb);
+const run = c => vm.runInContext(c, sb);
+const ss = { on: '2026-11-25', bp: 1000, sh: 100 };
+const mk = (o) => Object.assign({ cd: '3778', nm: 'テスト', dt: '2026-11-25', bp: 1000, sh: 100, type: 'spot', ss }, o || {});
+const ctxOk = { firstMadeOn: '2026-11-20', inShortlist: true, nLong: 0, hol: ['2026-11-23'] };
+const el = (h, today, ctx) => { sb.__h = h; sb.__t = today; sb.__c = ctx; return JSON.parse(run('JSON.stringify(lhEligibility(__h, __t, __c))')); };
+const lhEmpty = () => Object.keys(JSON.parse(store.tj_long_holds)).length === 0;
+
+console.log('--- 定数 ---');
+chk(run('LH_MAX') === 3 && run('LH_PICK_BD') === 3 && run('LH_KEY') === 'tj_long_holds', 'LH_MAX=3 / LH_PICK_BD=3 / LH_KEY=tj_long_holds');
+
+console.log('--- 押せる条件 (理由の文) ---');
+chk(el(mk(), '2026-11-27', ctxOk).ok === true, '全部そろえば押せる');
+chk(el(mk({ dt_unknown: true }), '2026-11-27', ctxOk).reasons.includes('建日が不明'), '建日が不明');
+chk(el(mk({ dt: '' }), '2026-11-27', ctxOk).reasons.includes('建日が不明'), '建日が空でも不明');
+chk(el(mk({ type: 'margin_long' }), '2026-11-27', ctxOk).reasons.includes('信用の建玉'), '信用の建玉');
+chk(el(mk(), '2026-11-27', { ...ctxOk, firstMadeOn: null }).reasons.includes('買う前の深掘りがない'), '深掘りが無い');
+chk(el(mk(), '2026-11-27', { ...ctxOk, firstMadeOn: '2026-11-26' }).reasons.includes('買う前の深掘りがない'), '買った後に作られた深掘りは数えない');
+chk(el(mk(), '2026-12-01', ctxOk).reasons.includes('建日から 3 営業日を過ぎた'), '建日 11/25 → 3 営業日目は 11/30 → 12/1 は過ぎた');
+chk(el(mk({ ss: undefined }), '2026-11-27', ctxOk).reasons.includes('🛡 の ✅ がない'), '🛡 の ✅ がない');
+chk(el(mk({ ss: { on: '2026-11-25', bp: 999, sh: 100 } }), '2026-11-27', ctxOk).reasons.includes('🛡 の ✅ がない'), '買値が違う ✅ は無効');
+chk(el(mk(), '2026-11-27', { ...ctxOk, nLong: 3 }).reasons.includes('長期は 3 社まで'), '3 社いたら押せない');
+chk(el(mk(), '2026-11-27', { ...ctxOk, nLong: 2 }).ok === true, '2 社なら押せる');
+chk(el(mk(), '2026-11-27', { ...ctxOk, inShortlist: false }).reasons.includes('👀 に無い'), '👀 に無い');
+
+console.log('--- 窓は祝日を数えない ---');
+// 建日 11/20 (金): 営業日は 11/24, 11/25, 11/26 (11/21-22 週末・11/23 祝日) → 3 日目 = 11/26
+const c2 = { ...ctxOk, firstMadeOn: '2026-11-19' };
+chk(!el(mk({ dt: '2026-11-20' }), '2026-11-26', c2).reasons.includes('建日から 3 営業日を過ぎた'), '11/20 建て → 11/26 までは窓の中 (祝日 11/23 を数えない)');
+chk(el(mk({ dt: '2026-11-20' }), '2026-11-27', c2).reasons.includes('建日から 3 営業日を過ぎた'), '11/27 は過ぎた');
+chk(!el(mk({ dt: '2026-11-20' }), '2026-11-20', c2).reasons.includes('建日から 3 営業日を過ぎた'), '建日の当日 (0 日目) は窓の中');
+
+console.log('--- 📘 は買値・株数に結びつく ---');
+chk(run("lhOn({bp: 1000, sh: 100, lh: {on: '2026-11-26', bp: 1000, sh: 100}})") === '2026-11-26', '同じ買値・株数なら効く');
+chk(run("lhOn({bp: 990, sh: 100, lh: {on: '2026-11-26', bp: 1000, sh: 100}})") === null, '買値を直したら効かない');
+chk(run("lhOn({bp: 1000, sh: 200, lh: {on: '2026-11-26', bp: 1000, sh: 100}})") === null, '株数が変わったら効かない');
+chk(run('lhOn({bp: 1000, sh: 100})') === null, '無ければ null');
+
+console.log('--- 保存 (LH_KEY) と書き出しの引き ---');
+sb.__h = mk();
+run('lhSet(__h, "2026-11-26")');
+chk(JSON.parse(store.tj_long_holds)['37780|2026-11-25'] === '2026-11-26' && sb.__h.lh.on === '2026-11-26', '選ぶと LH_KEY に code5|建日 で入る');
+chk(run('lhStored("37780", "2026-11-25")') === '2026-11-26', '決済の行は code5|buy_date で引ける');
+chk(run('lhStored("37780", "2026-11-24")') === null, '建日が違えば引けない');
+sb.__h.bp = 990;
+run('lhReconcile(__h)');
+chk(sb.__h.lh === undefined && JSON.parse(store.tj_long_holds)['37780|2026-11-25'] === undefined, '買値を直したら h.lh も LH_KEY も消える');
+sb.__h = mk();
+run('lhSet(__h, "2026-11-26")'); run('lhSet(__h, null)');
+chk(sb.__h.lh === undefined && lhEmpty(), '外すと消える');
+
+console.log('--- 画面 (tLH・カード) ---');
+sb.H = [mk()]; sb.__sl = ['37780']; sb.window._deepDivesData = { rows: [{ code: '37780', first_made_on: '2026-11-20' }] };
+sb.ymdJST = () => '2026-11-27';
+run('tLH(0)');
+chk(sb.H[0].lh && sb.H[0].lh.on === '2026-11-27' && calls.pub === 1 && calls.sv === 1, '押せる条件で押すと付く・保存してボットに送る');
+let html = run('lhCardHtml(H[0], 0)');
+chk(html.includes('📘') && html.includes('外す'), '付いたカードは「外す」');
+sb.__sl = [];
+html = run('lhCardHtml(H[0], 0)');
+chk(html.includes('👀 から外れているので、決算の深掘りが作られません'), '長期の建玉が 👀 から外れていたら注意');
+run('tLH(0)');
+chk(sb.H[0].lh === undefined && calls.confirm.length === 1 && calls.pub === 2, '外す前に確かめ、外したらボットに送る');
+const before = calls.pub;
+run('tLH(0)');   // 👀 に無い → 押せない
+chk(sb.H[0].lh === undefined && calls.pub === before && calls.toast.some(m => m.includes('👀 に無い')), '👀 に無いと押せない (理由を出す)');
+sb.__sl = ['37780'];
+html = run('lhCardHtml(H[0], 0)');
+chk(html.includes('📘 長期にする'), '条件がそろえば「📘 長期にする」');
+sb.H[0].type = 'margin_long';
+chk(run('lhCardHtml(H[0], 0)') === '', '信用の建玉にはカードを出さない');
+
+console.log('--- export ---');
+const exp = grab('_buildHumanPaperTradesPayload');
+chk(/long_hold_on:\s*lhOn\(h\)/.test(exp), '未決済の行に long_hold_on (効いている 📘 だけ)');
+chk(/lhStored\(code5\(r\.code\), r\.buy_date\)/.test(exp), '決済の行は LH_KEY を code5|buy_date で引く');
+chk(all.includes('lhCardHtml(h, i)'), '保有カードに 📘 の行');
+const FORBID = ['買え', '売れ', '狙い目', 'おすすめ', '推奨', '割安', '有望', '仕込'];
+const ui = grab('lhCardHtml') + grab('tLH');
+chk(FORBID.every(w => !ui.includes(w)), '売買をすすめる言葉が無い');
+
+console.log(bad ? `\nRESULT: ${bad} NG` : '\nRESULT: OK');
+process.exit(bad ? 1 : 0);

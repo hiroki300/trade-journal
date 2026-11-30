@@ -2495,6 +2495,7 @@ function hHTML(h, compact, idx) {
       '<div class="hl s"><div class="hll">損切り</div><div class="hlv">' + (h.sl ? h.sl.toLocaleString()+'円' : '－') + '</div></div>' +
       '<div class="hl c"><div class="hll">現在値</div><div class="hlv">' + cp.toLocaleString() + '円</div></div>' +
       '<div class="hl t"><div class="hll">目標</div><div class="hlv">' + (h.tgt ? h.tgt.toLocaleString()+'円' : '－') + '</div></div></div>' +
+      lhCardHtml(h, i) +   // 📘 長期枠 (2026-11-30)
       ssCardHtml(h, i) +   // 🛡 保険の逆指値を SBI に入れた ✅ (2026-11-12) — 中で ssPrice( と tSS( を使う
       (h.memo ? '<div style="font-size:11px;color:var(--t2);margin-top:5px">📝' + h.memo + '</div>' : '') +
       // Phase B-1: 保有カードにも TradingView チャートボタンを追加 (候補と DOM 衝突しないよう prefix=chart-hold-)
@@ -2858,6 +2859,7 @@ function _buildHumanPaperTradesPayload() {
     exit_date: r.sell_date,
     exit_price: r.sell_price,
     shares: r.shares || null,
+    ...(lhStored(code5(r.code), r.buy_date) ? {long_hold_on: lhStored(code5(r.code), r.buy_date)} : {}),   // 📘 決済した後も残す
     note: typeLabel(r.type) + (r.shares ? ' ' + r.shares + '株' : '')
       + _noteReasonSuffix(r.buy_tags, r.buy_memo),
   }));
@@ -2877,6 +2879,7 @@ function _buildHumanPaperTradesPayload() {
     ...(h.unseen_since ? {unseen_since: h.unseen_since} : {}),   // 保有スクショに写っていない日
     // 🛡 保険の逆指値を SBI に入れた ✅ の日 (2026-11-12・効いている ✅ だけ。建玉チェックが読む)
     ...(ssConfirmedOn(h) ? {safety_stop_confirmed_on: ssConfirmedOn(h)} : {}),
+    ...(lhOn(h) ? {long_hold_on: lhOn(h)} : {}),   // 📘 長期枠 (2026-11-30)
     note: typeLabel(h.type) + (h.sh ? ' ' + h.sh + '株' : '') + ' 未決済'
       + _noteReasonSuffix(h.tags, h.memo),
   }));
@@ -3674,6 +3677,97 @@ function tSS(idx) {
   } else {
     h.ss = { on: ymdJST(), bp: h.bp, sh: h.sh };
     toast('🛡 ' + (h.nm || h.cd) + ': SBI に入れた ✅ (期限の目安 ' + pcMd(ssExpiry(h.ss.on, _ssHolidays())) + ')');
+  }
+  sv(KH, H); rHold();
+  maybeAutoPublish();   // 建玉チェック (ボット) に今夜から反映する
+}
+
+// ========= 📘 長期枠 (2026-11-30・stock-checker の長期枠。正本はボット: 毎晩ぜんぶ見直す。ここは「押せるか」の目安と記録) =========
+//  📘 は h.lh = {on, bp, sh} で持ち、買値か株数が変わったら効かない (🛡 の ✅ と同じ)。
+//  条件: 買う前に深掘りがあった / 建日から 3 営業日以内 (建日を 0 日目・祝日は数えない) / 現物 / 🛡 ✅ / 3 社まで / 建日が事実 / 👀 にある。
+//  決済して h が消えても残るよう、LH_KEY に {"<code5>|<建日>": "<選んだ日>"} も持つ (書き出しの決済の行が引く)。
+const LH_MAX = 3;
+const LH_PICK_BD = 3;
+const LH_KEY = 'tj_long_holds';
+function lhOn(h) {
+  const s = h && h.lh;
+  if (!s || !s.on || Number(s.bp) !== Number(h.bp) || Number(s.sh) !== Number(h.sh)) return null;
+  return s.on;
+}
+function lhEligibility(h, today, ctx) {
+  const c = ctx || {}, reasons = [];
+  const spot = (h.type || 'spot') === 'spot';
+  const dtKnown = !!h.dt && !h.dt_unknown;
+  if (!dtKnown) reasons.push('建日が不明');
+  if (!spot) reasons.push('信用の建玉');
+  if (dtKnown && !(c.firstMadeOn && c.firstMadeOn < h.dt)) reasons.push('買う前の深掘りがない');
+  if (dtKnown && today > pcAddBiz(h.dt, LH_PICK_BD, c.hol || [])) reasons.push('建日から 3 営業日を過ぎた');
+  if (!ssConfirmedOn(h)) reasons.push('🛡 の ✅ がない');
+  if ((c.nLong || 0) >= LH_MAX) reasons.push('長期は 3 社まで');
+  if (!c.inShortlist) reasons.push('👀 に無い');
+  return { ok: reasons.length === 0, reasons };
+}
+function _lhRead() {
+  try { const o = JSON.parse(localStorage.getItem(LH_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
+}
+function _lhWrite(o) { try { localStorage.setItem(LH_KEY, JSON.stringify(o)); } catch (e) {} }
+function _lhKey(h) { return pcCode5(h.cd) + '|' + (h.dt || ''); }
+function lhStored(code5, buyDate) { return _lhRead()[code5 + '|' + buyDate] || null; }
+// 📘 を付ける・外す (LH_KEY と h.lh をそろえる)。on が null なら外す
+function lhSet(h, on) {
+  const o = _lhRead();
+  if (on) { h.lh = { on, bp: h.bp, sh: h.sh }; o[_lhKey(h)] = on; }
+  else { delete h.lh; delete o[_lhKey(h)]; }
+  _lhWrite(o);
+}
+// 買値・株数を直して 📘 が効かなくなっていたら、持ち物と LH_KEY の両方から消す
+function lhReconcile(h) {
+  if (h && h.lh && !lhOn(h)) { lhSet(h, null); return true; }
+  return false;
+}
+function _lhCtx(h) {
+  const rows = (window._deepDivesData && window._deepDivesData.rows) || [];
+  const c4 = String(h.cd || '').slice(0, 4);
+  const row = rows.find(r => String(r.code || '').slice(0, 4) === c4);
+  return {
+    firstMadeOn: (row && row.first_made_on) || null,
+    inShortlist: isShortlisted(h.cd) || isShortlisted(pcCode5(h.cd)),
+    nLong: (Array.isArray(H) ? H : []).filter(x => x !== h && lhOn(x)).length,
+    hol: _ssHolidays(),
+  };
+}
+// 保有カードの 📘 の行 (現物の建玉だけ。優待・信用は出さない)
+function lhCardHtml(h, i) {
+  if ((h.type || 'spot') !== 'spot' || h.yutai) return '';
+  lhReconcile(h);
+  const on = lhOn(h);
+  const btn = (label) => '<button onclick="tLH(' + i + ')" style="background:var(--s2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:11px;padding:4px 8px;cursor:pointer;white-space:nowrap">' + label + '</button>';
+  const ctx = _lhCtx(h);
+  let msg;
+  if (on) {
+    msg = '<span>📘 ' + pcMd(on) + ' に選んだ</span>' + btn('外す');
+    if (!ctx.inShortlist) msg += '<span style="flex-basis:100%;color:#d97706;font-weight:700">👀 から外れているので、決算の深掘りが作られません</span>';
+  } else {
+    const el = lhEligibility(h, ymdJST(), ctx);
+    msg = el.ok ? '<span style="color:var(--t3)">条件はそろっています (ボットが毎晩見直します)</span>' + btn('📘 長期にする')
+      : '<span style="color:var(--t3)">今は選べません: ' + el.reasons.join('・') + '</span>';
+  }
+  return '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;justify-content:space-between;font-size:11px;margin-top:6px;padding:6px 8px;background:var(--s2);border-radius:8px">' +
+    '<span>📘 長期枠</span>' + msg +
+    '<span style="flex-basis:100%;font-size:10px;color:var(--t3)">長期にすると 10 日の ⏰ は出ません (価格の損切りは同じ)。条件の最終判断はボットです。</span></div>';
+}
+function tLH(idx) {
+  const h = H[idx];
+  if (!h) return;
+  if (lhOn(h)) {
+    if (!confirm((h.nm || h.cd) + ' の 📘 長期を外しますか？ (10 日の ⏰ が戻ります)')) return;
+    lhSet(h, null);
+    toast('📘 を外しました');
+  } else {
+    const el = lhEligibility(h, ymdJST(), _lhCtx(h));
+    if (!el.ok) { toast('📘 ' + (h.nm || h.cd) + ': 今は選べません (' + el.reasons.join('・') + ')'); return; }
+    lhSet(h, ymdJST());
+    toast('📘 ' + (h.nm || h.cd) + ': 長期にしました');
   }
   sv(KH, H); rHold();
   maybeAutoPublish();   // 建玉チェック (ボット) に今夜から反映する
