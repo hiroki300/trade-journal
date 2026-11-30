@@ -44,7 +44,7 @@ const sb = {
 sb.window = sb;
 vm.createContext(sb);
 const names = ['pcIsBiz', 'pcAddBiz', 'pcCode5', 'pcMd', 'ssConfirmedOn', '_ssHolidays', 'lhOn', 'lhEligibility', '_lhRead', '_lhWrite', '_lhKey',
-               'lhStored', 'lhSet', 'lhReconcile', '_lhCtx', 'lhCardHtml', 'tLH'];
+               'lhStored', 'lhSet', 'lhReconcile', 'lhReconcileAll', '_lhCtx', 'lhCardHtml', 'tLH'];
 vm.runInContext([constBlock('LH_MAX'), constBlock('LH_PICK_BD'), constBlock('LH_KEY'), ...names.map(grab)].join('\n'), sb);
 const run = c => vm.runInContext(c, sb);
 const ss = { on: '2026-11-25', bp: 1000, sh: 100 };
@@ -78,9 +78,10 @@ chk(el(mk({ dt: '2026-11-20' }), '2026-11-27', c2).reasons.includes('建日か�
 chk(!el(mk({ dt: '2026-11-20' }), '2026-11-20', c2).reasons.includes('建日から 3 営業日を過ぎた'), '建日の当日 (0 日目) は窓の中');
 
 console.log('--- 📘 は買値・株数に結びつく ---');
-chk(run("lhOn({bp: 1000, sh: 100, lh: {on: '2026-11-26', bp: 1000, sh: 100}})") === '2026-11-26', '同じ買値・株数なら効く');
-chk(run("lhOn({bp: 990, sh: 100, lh: {on: '2026-11-26', bp: 1000, sh: 100}})") === null, '買値を直したら効かない');
-chk(run("lhOn({bp: 1000, sh: 200, lh: {on: '2026-11-26', bp: 1000, sh: 100}})") === null, '株数が変わったら効かない');
+chk(run("lhOn({bp: 1000, sh: 100, dt: '2026-11-25', lh: {on: '2026-11-26', bp: 1000, sh: 100, dt: '2026-11-25'}})") === '2026-11-26', '同じ買値・株数・建日なら効く');
+chk(run("lhOn({bp: 990, sh: 100, dt: '2026-11-25', lh: {on: '2026-11-26', bp: 1000, sh: 100, dt: '2026-11-25'}})") === null, '買値を直したら効かない');
+chk(run("lhOn({bp: 1000, sh: 200, dt: '2026-11-25', lh: {on: '2026-11-26', bp: 1000, sh: 100, dt: '2026-11-25'}})") === null, '株数が変わったら効かない');
+chk(run("lhOn({bp: 1000, sh: 100, dt: '2026-11-24', lh: {on: '2026-11-26', bp: 1000, sh: 100, dt: '2026-11-25'}})") === null, '建日を直したら効かない');
 chk(run('lhOn({bp: 1000, sh: 100})') === null, '無ければ null');
 
 console.log('--- 保存 (LH_KEY) と書き出しの引き ---');
@@ -92,6 +93,14 @@ chk(run('lhStored("37780", "2026-11-24")') === null, '建日が違えば引け�
 sb.__h.bp = 990;
 run('lhReconcile(__h)');
 chk(sb.__h.lh === undefined && JSON.parse(store.tj_long_holds)['37780|2026-11-25'] === undefined, '買値を直したら h.lh も LH_KEY も消える');
+// 建日を直した → 印も LH_KEY の古い鍵も消える (決済後に引けなくなる・孤児が残るのを防ぐ)
+sb.__h = mk();
+run('lhSet(__h, "2026-11-26")');
+sb.__h.dt = '2026-11-26';
+chk(run('lhOn(__h)') === null, '建日を直したら lhOn は null');
+const pub0 = calls.pub;
+chk(run('lhReconcileAll([__h])') === 1 && sb.__h.lh === undefined && lhEmpty() && calls.pub === pub0 + 1, '建日の修正で h.lh と古い LH_KEY の鍵が消え、ボットに伝える');
+chk(run('lhReconcileAll([__h])') === 0 && calls.pub === pub0 + 1, '何も外れなければ送らない');
 sb.__h = mk();
 run('lhSet(__h, "2026-11-26")'); run('lhSet(__h, null)');
 chk(sb.__h.lh === undefined && lhEmpty(), '外すと消える');
@@ -99,15 +108,26 @@ chk(sb.__h.lh === undefined && lhEmpty(), '外すと消える');
 console.log('--- 画面 (tLH・カード) ---');
 sb.H = [mk()]; sb.__sl = ['37780']; sb.window._deepDivesData = { rows: [{ code: '37780', first_made_on: '2026-11-20' }] };
 sb.ymdJST = () => '2026-11-27';
+const p0 = calls.pub, s0 = calls.sv;
 run('tLH(0)');
-chk(sb.H[0].lh && sb.H[0].lh.on === '2026-11-27' && calls.pub === 1 && calls.sv === 1, '押せる条件で押すと付く・保存してボットに送る');
+chk(sb.H[0].lh && sb.H[0].lh.on === '2026-11-27' && calls.pub === p0 + 1 && calls.sv === s0 + 1, '押せる条件で押すと付く・保存してボットに送る');
 let html = run('lhCardHtml(H[0], 0)');
 chk(html.includes('📘') && html.includes('外す'), '付いたカードは「外す」');
 sb.__sl = [];
 html = run('lhCardHtml(H[0], 0)');
 chk(html.includes('👀 から外れているので、決算の深掘りが作られません'), '長期の建玉が 👀 から外れていたら注意');
+const p1 = calls.pub;
 run('tLH(0)');
-chk(sb.H[0].lh === undefined && calls.confirm.length === 1 && calls.pub === 2, '外す前に確かめ、外したらボットに送る');
+chk(sb.H[0].lh === undefined && calls.confirm.length === 1 && calls.pub === p1 + 1, '外す前に確かめ、外したらボットに送る');
+// 描画は localStorage に書かない
+let writes = 0;
+const origSet = sb.localStorage.setItem;
+sb.localStorage.setItem = (k, v) => { writes++; origSet(k, v); };
+sb.H[0].lh = { on: '2026-11-27', bp: 1, sh: 1, dt: 'x', k: 'z' };   // 外れた印があっても
+run('lhCardHtml(H[0], 0)'); run('lhCardHtml(H[0], 0)');
+chk(writes === 0 && sb.H[0].lh && sb.H[0].lh.k === 'z', 'カードを描いても localStorage に書かない・印を触らない');
+delete sb.H[0].lh;
+sb.localStorage.setItem = origSet;
 const before = calls.pub;
 run('tLH(0)');   // 👀 に無い → 押せない
 chk(sb.H[0].lh === undefined && calls.pub === before && calls.toast.some(m => m.includes('👀 に無い')), '👀 に無いと押せない (理由を出す)');
@@ -116,6 +136,11 @@ html = run('lhCardHtml(H[0], 0)');
 chk(html.includes('📘 長期にする'), '条件がそろえば「📘 長期にする」');
 sb.H[0].type = 'margin_long';
 chk(run('lhCardHtml(H[0], 0)') === '', '信用の建玉にはカードを出さない');
+
+console.log('--- 保存の入口で外す ---');
+const svAt = all.indexOf('const sv = (k, v) =>');
+chk(svAt >= 0 && all.slice(svAt, svAt + 300).includes('k === KH') && all.slice(svAt, svAt + 300).includes('lhReconcileAll(v)'), 'sv(KH, H) が lhReconcileAll を通す (買値・株数・建日の修正・取込のどれでも)');
+chk(!grab('lhCardHtml').includes('lhReconcile'), 'lhCardHtml は reconcile を呼ばない');
 
 console.log('--- export ---');
 const exp = grab('_buildHumanPaperTradesPayload');
