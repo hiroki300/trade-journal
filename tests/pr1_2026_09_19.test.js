@@ -129,7 +129,7 @@ const ah2 = grab('analyzeHolding');
 chk(ah2.includes('const today = ymdJST()') && !ah2.includes('Date.parse(TODAY)'),
     '経過日数は読み込み時の TODAY でなく、その場の JST 日付で数える');
 vm.runInContext(['const RULE_STOP_PCT = 0.08, RULE_TIME_STOP_BD = 10;',
-                 grab('aiWeekdaysBetween'), grab('aiRuleLines')].join('\n'), sb);
+                 grab('aiWeekdaysBetween'), grab('lhOn'), grab('aiRuleLines')].join('\n'), sb);
 chk(run("aiWeekdaysBetween('2026-10-20', '2026-10-18')") === null &&
     run("aiWeekdaysBetween('2010-01-01', '2026-10-18')") === null, '未来日・桁違いの日付は経過日数にしない');
 chk(run("aiRuleLines({bp:1000, sh:100, dt:'2026-10-01', dt_unknown:true}, 1000, '2026-10-18').heldBd") === null,

@@ -538,7 +538,11 @@ let CK = localStorage.getItem('tj_ck') || '';
 // ストレージ
 const KH='tj_h5', KT='tj_t5', KC='tj_c5', KW='tj_w2';
 const ld = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const sv = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+// 保有 (KH) を保存するとき、📘 の前提 (買値・株数・建日) が変わった建玉の印を外す (2026-11-30)。描画では書かない
+const sv = (k, v) => {
+  if (k === KH) { try { lhReconcileAll(v); } catch (e) {} }
+  localStorage.setItem(k, JSON.stringify(v));
+};
 let H = ld(KH, []), T = ld(KT, []), cash = ld(KC, 0), W = ld(KW, []);
 
 const D = new Date();
@@ -571,10 +575,10 @@ function go(id) {
   });
   if (id==='dash')  rDash();
   if (id==='market') loadMorningCheck();   // 今日の分が届くまでは取り直す (5 分に 1 回まで)
-  if (id==='hold')  rHold();
+  if (id==='hold')  { rHold(); refreshDeepDivesIfStale(); }   // 📘 の深掘りの日 (朝の深掘りより前に取った分なら取り直す)
   // 2026-10-31: 売買タブを開いたら記録の状態 (コードが読めていない記録・決済の記録待ち・連携) も出す
   // (以前は取込や公開の後にしか描いておらず、開いただけでは何も出なかった)
-  if (id==='trade') { rTH(); renderJournalStatus(); checkMacroWarning(); loadPretrade(); }  // 🧮 買う前の確認の値段 (30 分に 1 回まで)  // Phase A-2: 売買タブ開いた瞬間にマクロ警告
+  if (id==='trade') { rTH(); renderJournalStatus(); checkMacroWarning(); loadPretrade(); refreshDeepDivesIfStale(); }  // 🧮 買う前の確認の値段 (30 分に 1 回まで)・📘 の深掘り  // Phase A-2: 売買タブ開いた瞬間にマクロ警告
   if (id==='watchchat') rWatch();
 }
 
@@ -809,6 +813,7 @@ async function loadMorningReports(forceRefresh = false) {
     // 当日キャッシュ有効: ネットを叩かず、キャッシュから再描画とローカルサマリのみ更新
     renderYutai(window._yutaiData);
     renderDeepDives(window._deepDivesData);
+    refreshDeepDivesIfStale();       // 朝の深掘りより前に取った分なら、deep_dives.json だけ取り直す (2026-12-01)
     renderEventRadarFromCache();     // 開示イベント キャッシュ描画
     renderPullbackFromCache();       // 押し目×決算 キャッシュ描画
     renderCandidateBriefFromCache(); // 井村流候補キャッシュ描画
@@ -869,6 +874,38 @@ async function loadMorningReports(forceRefresh = false) {
       document.querySelectorAll('.mr-gen').forEach(e => e.textContent = '(取得失敗)');
     }
   }
+}
+
+// 👀 の深掘り (deep_dives.json) だけを取り直す (2026-12-01)。ボットのデータはその日 1 回だけ取るので、0 時すぎ〜朝の
+// 深掘り (2:51〜7:58 ごろに作られる) の前に開いた日は、その朝の深掘りが 🔄 まで見えず、🧮 と 📘 が「深掘りなし」と
+// 言っていた。手元の分が読めていない、または前の日 (JST) に作られたもので今が 8:00 (JST) を過ぎていれば取り直す (30 分に 1 回まで)。
+const DD_RETRY_MS = 30 * 60 * 1000;
+let _ddTriedAt = 0;
+function ddNeedsRefetch(d, nowMs) {
+  if (!d || !Array.isArray(d.rows)) return true;      // 読めていない
+  const jst = new Date(nowMs + 9 * 3600000);
+  if (jst.getUTCHours() < 8) return false;            // 朝の深掘りの前は取り直しても同じ
+  const t = Date.parse(d.generated_at || '');
+  if (!Number.isFinite(t)) return true;
+  return new Date(t + 9 * 3600000).toISOString().slice(0, 10) < jst.toISOString().slice(0, 10);
+}
+async function refreshDeepDivesIfStale() {
+  const now = Date.now();
+  if (!ddNeedsRefetch(window._deepDivesData, now) || now - _ddTriedAt < DD_RETRY_MS) return false;
+  _ddTriedAt = now;
+  const dd = await _fetchJSON('deep_dives.json');
+  if (!dd || !Array.isArray(dd.rows)) return false;
+  window._deepDivesData = dd;
+  try {
+    const c = JSON.parse(localStorage.getItem('tj_reports_cache') || 'null');
+    if (c) { c.deepDives = dd; localStorage.setItem('tj_reports_cache', JSON.stringify(c)); }
+  } catch (e) {}
+  renderDeepDives(dd);
+  renderPretrade();
+  // 保有タブを開いていれば描き直す (入力の途中なら描き直さない: 打ちかけの値を消さない)
+  const page = document.getElementById('page-hold'), list = document.getElementById('hList');
+  if (page && page.classList.contains('on') && list && !list.contains(document.activeElement)) rHold();
+  return true;
 }
 
 // ========= 🌅 朝チェック (2026-10-25・stock-checker の morning_check.py / private_publish.py) =========
@@ -2495,6 +2532,7 @@ function hHTML(h, compact, idx) {
       '<div class="hl s"><div class="hll">損切り</div><div class="hlv">' + (h.sl ? h.sl.toLocaleString()+'円' : '－') + '</div></div>' +
       '<div class="hl c"><div class="hll">現在値</div><div class="hlv">' + cp.toLocaleString() + '円</div></div>' +
       '<div class="hl t"><div class="hll">目標</div><div class="hlv">' + (h.tgt ? h.tgt.toLocaleString()+'円' : '－') + '</div></div></div>' +
+      lhCardHtml(h, i) +   // 📘 長期枠 (2026-11-30)
       ssCardHtml(h, i) +   // 🛡 保険の逆指値を SBI に入れた ✅ (2026-11-12) — 中で ssPrice( と tSS( を使う
       (h.memo ? '<div style="font-size:11px;color:var(--t2);margin-top:5px">📝' + h.memo + '</div>' : '') +
       // Phase B-1: 保有カードにも TradingView チャートボタンを追加 (候補と DOM 衝突しないよう prefix=chart-hold-)
@@ -2539,9 +2577,12 @@ async function analyzeHolding(cd) {
     return;
   }
   const today = ymdJST();
-  const cp = h.cp || h.bp;
-  const rule = aiRuleLines(h, cp, today);
+  // 前日の終値 (pretrade.json) を先に読む。💱 を開く前でも 🛑 を終値で決める (30 分に 1 回まで取り直す・2026-12-01)
   panel.style.whiteSpace = 'normal';
+  panel.innerHTML = '<div style="font-size:12px;color:var(--t2)">📏 前日の終値を読み込み中…</div>';
+  try { await loadPretrade(); } catch (e) {}
+  const cp = h.cp || h.bp;
+  const rule = aiRuleLines(h, cp, today, aiLastClose(h));
   panel.innerHTML = aiRuleBoxHTML(h, rule) +
     '<div class="aih-res" style="margin-top:8px;border:1px solid var(--border);border-radius:8px;padding:10px;background:#fff;font-size:12px;line-height:1.7">🔎 調べ物を読み込み中… (約10〜20秒)</div>' +
     '<div class="aih-call"></div>';
@@ -2570,7 +2611,8 @@ async function analyzeHolding(cd) {
     if (call) {
       recordAiCall({date: today, code: aiCode5(h.cd), kind: 'exit', call, price: rule ? rule.price : cp,
                     price_at: h.cp_at || null, rule: rule ? rule.states.map(s => s.key) : [],
-                    model: CLAUDE_MODEL, v: AI_GUIDANCE_VERSION});
+                    model: CLAUDE_MODEL, v: AI_GUIDANCE_VERSION,
+                    ...(lhOn(h) ? {lh: true} : {})});   // 📘 長期の建玉の目安 (後で長期とスイングを分けて採点する)
     }
   } catch (e) {
     callEl.innerHTML = '<div style="margin-top:8px;font-size:12px">⚠️ AI の目安: ' + _escape(e.message) + '</div>';
@@ -2675,6 +2717,7 @@ function exportAllData() {
     trades: T,
     cash: cash,
     watchlist: W,
+    long_holds: _lhRead(),   // 📘 長期の印 (code5|建日 → 選んだ日)。決済した後の行の long_hold_on はここにしか無い (2026-12-01)
     settings: {
       hard_lock: ld('tj_hard_lock', true),
     },
@@ -2783,14 +2826,16 @@ function consolidateRounds(rounds) {
 
 // doctrine の最長保有は1ヶ月。1年を超える記録は年の入力ミスとみなし、
 // export から外して「要確認」として画面に出す (黙って採点に混ぜない)。
+// ただし keep(r) が true の行 (📘 長期の印がある決済・2026-12-01) は 1 年を超えても外さない
+// (長期は期限なし。印は建日から 3 営業日以内に付けたものなので、建日の年の入力ミスではない)。
 const MAX_PLAUSIBLE_HOLD_DAYS = 365;
 
-function splitImplausibleRounds(rounds) {
+function splitImplausibleRounds(rounds, keep) {
   const ok = [], review = [];
   for (const r of rounds) {
     const d1 = Date.parse(r.buy_date), d2 = Date.parse(r.sell_date);
     const days = (isNaN(d1) || isNaN(d2)) ? null : Math.floor((d2 - d1) / 86400000);
-    (days != null && days > MAX_PLAUSIBLE_HOLD_DAYS ? review : ok).push({...r, hold_days: days});
+    (days != null && days > MAX_PLAUSIBLE_HOLD_DAYS && !(keep && keep(r)) ? review : ok).push({...r, hold_days: days});
   }
   return {ok, review};
 }
@@ -2848,8 +2893,10 @@ function _buildHumanPaperTradesPayload() {
     r.buy_price > 0 && r.sell_price > 0 &&
     r.buy_date && r.sell_date && r.sell_date >= r.buy_date
   );
-  // ロットを1ポジションへ統合 → あり得ない保有期間 (年の入力ミス) を別枠へ
-  const split = splitImplausibleRounds(consolidateRounds(sane));
+  // 📘 長期の印 (LH_KEY の code5|建日)。現物の行だけ引く (同じ日・同じ銘柄の信用の建玉に付けない・2026-12-01)
+  const lhOf = r => ((r.type || 'spot') === 'spot' && lhStored(code5(r.code), r.buy_date)) || null;
+  // ロットを1ポジションへ統合 → あり得ない保有期間 (年の入力ミス) を別枠へ (📘 長期は 1 年を超えても外さない)
+  const split = splitImplausibleRounds(consolidateRounds(sane), lhOf);
   window._exportNeedsReview = split.review;
   const closed = split.ok.map(r => ({
     code: code5(r.code),
@@ -2858,6 +2905,7 @@ function _buildHumanPaperTradesPayload() {
     exit_date: r.sell_date,
     exit_price: r.sell_price,
     shares: r.shares || null,
+    ...(lhOf(r) ? {long_hold_on: lhOf(r)} : {}),   // 📘 決済した後も残す
     note: typeLabel(r.type) + (r.shares ? ' ' + r.shares + '株' : '')
       + _noteReasonSuffix(r.buy_tags, r.buy_memo),
   }));
@@ -2877,13 +2925,14 @@ function _buildHumanPaperTradesPayload() {
     ...(h.unseen_since ? {unseen_since: h.unseen_since} : {}),   // 保有スクショに写っていない日
     // 🛡 保険の逆指値を SBI に入れた ✅ の日 (2026-11-12・効いている ✅ だけ。建玉チェックが読む)
     ...(ssConfirmedOn(h) ? {safety_stop_confirmed_on: ssConfirmedOn(h)} : {}),
+    ...(lhOn(h) ? {long_hold_on: lhOn(h)} : {}),   // 📘 長期枠 (2026-11-30)
     note: typeLabel(h.type) + (h.sh ? ' ' + h.sh + '株' : '') + ' 未決済'
       + _noteReasonSuffix(h.tags, h.memo),
   }));
   return {
     _generated_at: new Date().toISOString(),
     _note: '売買記録 (journal export)。決済済=取引ログ FIFO を 1ポジション=1要素へ統合 '
-      + '(分割決済は株数加重平均・異常値と保有1年超は除外)、未決済=保有タブ。'
+      + '(分割決済は株数加重平均・異常値と保有1年超は除外 (📘 長期は除外しない))、未決済=保有タブ。'
       + 'forward_tracker が機械baseline と比較。未決済は exit null=採点対象外・R計算は backend。'
       + 'pending_exits=保有から消えたのに約定の記録が無い建玉 (決済の記録待ち)。',
     trades: closed.concat(open),
@@ -3111,16 +3160,27 @@ function renderPubStatus() {
 //    P2/P5: 紙トレ (trades+skips) に加えて 👀ショートリスト (shortlist.json=平日 limit_watch の
 //    監視対象) も同じボタンで publish する (1ボタンで同期完結)。
 // 取込の直後に自動で呼ぶ。PAT が保存されていなければ何もしない (催促もしない)。
+// 2026-12-01: 公開は 1 本ずつ。① 呼び出し元の操作が終わってから (setTimeout 0) 組み立てる → 同じ操作の中の
+//  何回の呼び出し (保存の入口 sv で 📘 が外れたとき + 呼び出し元) も 1 回の公開にまとまり、公開する中身は
+//  操作を終えた後のもの (売りを T に足した後など)。② 公開の途中に呼ばれたら、終わった後にもう 1 回だけ公開する
+//  (同じファイルへの PUT を重ねると片方が HTTP 409 で失敗していた)。
+let _apRun = null, _apAgain = false;
 async function maybeAutoPublish() {
   if (!(localStorage.getItem('tj_ghpat') || '').trim()) return;
-  try {
-    await publishHumanPaperTrades({auto: true});
-  } catch (e) {
+  if (_apRun) { _apAgain = true; return _apRun; }
+  const once = () => publishHumanPaperTrades({auto: true}).catch(e => {
     console.warn('auto publish failed', e);
     setPubState({ at: new Date().toISOString(), ok: false, status: 0,
                   detail: ((e && e.message) ? e.message : String(e)).slice(0, 120) });
     renderJournalStatus();
-  }
+  });
+  _apRun = (async () => {
+    try {
+      await new Promise(r => setTimeout(r, 0));
+      do { _apAgain = false; await once(); } while (_apAgain);
+    } finally { _apRun = null; }
+  })();
+  return _apRun;
 }
 
 async function publishHumanPaperTrades(opts) {
@@ -3188,6 +3248,8 @@ function importAllData(event) {
         '(エクスポート日時: ' + (data.exported_at_jst || data.exported_at || '不明') + ')\n\n' +
         '続行しますか？ (元のデータは復元できません)';
       if (!confirm(msg)) return;
+      // 📘 長期の印 (決済した後の行の分) を先に戻す。続く sv(KH) が保有の効いている印を書き足す (無い古いバックアップは今のまま)
+      if (data.long_holds && typeof data.long_holds === 'object' && !Array.isArray(data.long_holds)) _lhWrite(data.long_holds);
       H = Array.isArray(data.holdings)  ? data.holdings  : []; sv(KH, H);
       T = Array.isArray(data.trades)    ? data.trades    : []; sv(KT, T);
       cash = typeof data.cash === 'number' ? data.cash : 0; sv(KC, cash);
@@ -3523,6 +3585,17 @@ const PC_DEFAULT_RULES = { capital_jpy: 2500000, risk_per_trade_pct: 0.015, stop
   max_position_pct: 0.4, max_total_exposure_pct: 1.0, lot_size: 100 };
 let _pc = null;
 let _pcBusy = null;
+// pretrade.json の中身 (ルールの値・祝日・終値)。💱 売買タブを開く前 (_pc が null) でも、端末の控え (PC_CACHE_KEY) から読む
+// (2026-12-01: 🤝 売買判断・🛡・📘 が、💱 を先に開いた日だけ終値と祝日を知っていた)
+function _pcPayload() {
+  if (!_pc) {
+    try {
+      const c = JSON.parse(localStorage.getItem(PC_CACHE_KEY) || 'null');
+      if (c && c.payload) _pc = { payload: c.payload, fetchedAt: c.fetchedAt };
+    } catch (e) {}
+  }
+  return (_pc && _pc.payload) || null;
+}
 
 // 呼値の刻み (TOPIX500 以外の銘柄の表)。この刻みの値段は TOPIX500 の細かい刻みでも有効。
 function pcTick(p) {
@@ -3623,8 +3696,8 @@ function pcPlan(o) {
 //  → 期限の目安を出し、過ぎたら入れ直しを促す。ボットは SBI の注文を見られない: ここで押したことだけを記録する。
 const SS_VALID_BD = 15;
 const SS_SOON_BD = 2;
-function _ssRules() { return Object.assign({}, PC_DEFAULT_RULES, (_pc && _pc.payload && _pc.payload.rules) || {}); }
-function _ssHolidays() { return (_pc && _pc.payload && _pc.payload.holidays) || []; }
+function _ssRules() { return Object.assign({}, PC_DEFAULT_RULES, (_pcPayload() || {}).rules || {}); }
+function _ssHolidays() { return (_pcPayload() || {}).holidays || []; }
 // 保険の逆指値の値段 (🧮 の「SBI に写す値段」と同じ丸め)。買値が無い・未確認なら null
 function ssPrice(h, rules) {
   const bp = Number(h && h.bp) || 0;
@@ -3674,6 +3747,206 @@ function tSS(idx) {
   } else {
     h.ss = { on: ymdJST(), bp: h.bp, sh: h.sh };
     toast('🛡 ' + (h.nm || h.cd) + ': SBI に入れた ✅ (期限の目安 ' + pcMd(ssExpiry(h.ss.on, _ssHolidays())) + ')');
+  }
+  sv(KH, H); rHold();
+  maybeAutoPublish();   // 建玉チェック (ボット) に今夜から反映する
+}
+
+// ========= 📘 長期枠 (2026-11-30・stock-checker の長期枠。正本はボット: 毎晩ぜんぶ見直す。ここは「押せるか」の目安と記録) =========
+//  📘 は h.lh = {on, bp, sh, dt, k} で持ち、買値・株数・建日のどれかが変わったら効かない (🛡 の ✅ と同じ。k は LH_KEY に入れた鍵)。
+//  条件: 買う前に深掘りがあった / 建日から 3 営業日以内 (建日を 0 日目・祝日は数えない) / 現物 / 🛡 ✅ / 3 社まで / 建日が事実 / 👀 にある。
+//  決済して h が消えても残るよう、LH_KEY に {"<code5>|<建日>": "<選んだ日>"} も持つ (書き出しの決済の行が引く)。
+//  「買う前」はボット (long_hold.made_before_entry) と同じ: 最初の深掘りの時刻 (first_made_at) が建日の 9:00 (JST) より前
+//  (夜の深掘りは翌朝 9:00 より前に届くので、深掘りが出た朝に買った建玉も「買う前」)。時刻で比べる (文字列で比べない)。
+//  first_made_at の無い古い行は日付だけ (first_made_on < 建日)。どちらも無ければ「無い」(2026-12-01)。
+const LH_MAX = 3;
+const LH_PICK_BD = 3;
+const LH_KEY = 'tj_long_holds';
+function lhOn(h) {
+  const s = h && h.lh;
+  if (!s || !s.on || Number(s.bp) !== Number(h.bp) || Number(s.sh) !== Number(h.sh) || s.dt !== h.dt) return null;
+  return s.on;
+}
+// YYYY-MM-DD で実在する日付か (純関数)。取込の読み違い ('2026-11-5'・'2026/11/25') は false → 「建日が不明」(ボットと同じ)
+function _isYmd(v) {
+  const s = String(v || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const t = Date.parse(s + 'T00:00:00Z');
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
+}
+// 👀 の深掘り (公開の deep_dives.json)。読めていなければ ok: false (「深掘りが無い」とは言わない)
+function _lhDives() {
+  const d = window._deepDivesData;
+  return (d && Array.isArray(d.rows)) ? { ok: true, rows: d.rows, at: d.generated_at || '' } : { ok: false, rows: [], at: '' };
+}
+// 深掘りの行 (純関数・保有カードと 🧮 で共通)。5 桁のコードで先に探し (優先株 25935 と 25930 を取り違えない)、無ければ 4 桁の頭で
+function lhDiveRow(cd, rows) {
+  const c5 = pcCode5(cd), list = Array.isArray(rows) ? rows : [];
+  if (!c5) return null;
+  return list.find(r => r && pcCode5(r.code) === c5) ||
+         list.find(r => r && pcCode5(r.code).slice(0, 4) === c5.slice(0, 4)) || null;
+}
+// 最初の深掘りの日 (YYYY-MM-DD)。無ければ null
+function lhDiveDay(row) {
+  return (row && (row.first_made_on || String(row.first_made_at || '').slice(0, 10))) || null;
+}
+// 買う前に深掘りがあったか (純関数・ボットの long_hold.made_before_entry と同じ)。entry = 建日 (買う日)
+function lhDiveBefore(row, entry) {
+  if (!row || !/^\d{4}-\d{2}-\d{2}$/.test(String(entry || ''))) return false;
+  const at = String(row.first_made_at || '');
+  const t = /(Z|[+-]\d{2}:?\d{2})$/.test(at) ? Date.parse(at) : NaN;   // 時差の無い時刻は使わない (どの時刻か分からない)
+  if (Number.isFinite(t)) return t < Date.parse(entry + 'T09:00:00+09:00');
+  return !!row.first_made_on && String(row.first_made_on) < entry;
+}
+// 選べる期間 (純関数)。建日を 0 日目に 3 営業日目 (last) まで。その後の休みの日もまだ選べる (ボットは建日から
+// 選んだ日までの営業日の数で見る) → 選べないのは 4 営業日目 (end) から。left = 今日の後 last までの営業日の数
+function lhPickWindow(dt, today, hol) {
+  const last = pcAddBiz(dt, LH_PICK_BD, hol), end = pcAddBiz(dt, LH_PICK_BD + 1, hol);
+  let left = 0;
+  for (let d = pcAddBiz(today, 1, hol); d <= last; d = pcAddBiz(d, 1, hol)) left++;
+  return { last, end, open: today < end, left };
+}
+function lhEligibility(h, today, ctx) {
+  const c = ctx || {}, reasons = [];
+  const spot = (h.type || 'spot') === 'spot';
+  const dtKnown = _isYmd(h.dt) && !h.dt_unknown;
+  if (!dtKnown) reasons.push('建日が不明');
+  if (!spot) reasons.push('信用の建玉');
+  if (dtKnown && !c.divesOk) reasons.push('深掘りのデータを読めず');
+  else if (dtKnown && !lhDiveBefore(c.diveRow, h.dt)) reasons.push('買う前の深掘りがない');
+  if (dtKnown && !lhPickWindow(h.dt, today, c.hol || []).open) reasons.push('建日から 3 営業日を過ぎた');
+  if (!ssConfirmedOn(h)) reasons.push('🛡 の ✅ がない');
+  if ((c.nLong || 0) >= LH_MAX) reasons.push('長期は 3 社まで');
+  if (!c.inShortlist) reasons.push('👀 に無い');
+  return { ok: reasons.length === 0, reasons };
+}
+function _lhRead() {
+  try { const o = JSON.parse(localStorage.getItem(LH_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
+}
+function _lhWrite(o) { try { localStorage.setItem(LH_KEY, JSON.stringify(o)); } catch (e) {} }
+function _lhKey(h) { return pcCode5(h.cd) + '|' + (h.dt || ''); }
+function lhStored(code5, buyDate) { return _lhRead()[code5 + '|' + buyDate] || null; }
+// 📘 を付ける・外す (LH_KEY と h.lh をそろえる)。on が null なら外す
+function lhSet(h, on) {
+  const o = _lhRead();
+  if (on) { h.lh = { on, bp: h.bp, sh: h.sh, dt: h.dt, k: _lhKey(h) }; o[h.lh.k] = on; }
+  else { delete o[(h.lh && h.lh.k) || _lhKey(h)]; delete h.lh; }
+  _lhWrite(o);
+}
+// 買値・株数・建日を直して 📘 が効かなくなっていたら、持ち物と LH_KEY (つけたときの鍵) の両方から消す
+function lhReconcile(h) {
+  if (h && h.lh && !lhOn(h)) { lhSet(h, null); return true; }
+  return false;
+}
+// 保有の全部に当てる (保存の入口 sv(KH) から・保存そのものは sv が行う)。
+//  ① 効かなくなった印を外し、トーストで知らせ、ボットにも伝える (公開は maybeAutoPublish が操作の後にまとめて 1 回)
+//  ② 効いている印は LH_KEY に書き直す (バックアップから戻した保有・コードを直した保有でも決済の後に引けるように。古い鍵は消す)
+function lhReconcileAll(list) {
+  const arr = Array.isArray(list) ? list : [];
+  const dropped = [];
+  arr.forEach(h => { if (lhReconcile(h)) dropped.push(h.nm || h.cd); });
+  const o = _lhRead(), before = JSON.stringify(o);
+  const marked = arr.filter(h => lhOn(h));
+  const live = new Set(marked.map(_lhKey));
+  marked.forEach(h => {
+    const k = _lhKey(h);
+    if (h.lh.k && h.lh.k !== k && !live.has(h.lh.k)) delete o[h.lh.k];
+    h.lh.k = k;
+    o[k] = h.lh.on;
+  });
+  if (JSON.stringify(o) !== before) _lhWrite(o);
+  if (dropped.length) {
+    lhToastDropped(dropped);
+    if (typeof maybeAutoPublish === 'function') maybeAutoPublish();
+  }
+  return dropped.length;
+}
+// 📘 が外れたことを知らせる (2026-12-01)。呼び出し元のトースト (「取得日を直しました」など) を上書きして
+// 見えなくしないよう、それが消えてから出す
+function lhToastDropped(names) {
+  const msg = '📘 ' + names.join('・') + ': 長期の印を外しました (買値・株数・建日が変わったため)';
+  setTimeout(() => {
+    let busy = false;
+    try { const e = document.getElementById('toast'); busy = !!(e && e.classList.contains('on')); } catch (e) {}
+    setTimeout(() => toast(msg), busy ? 2700 : 0);
+  }, 0);
+}
+function _lhCtx(h) {
+  const dv = _lhDives();
+  return {
+    divesOk: dv.ok,
+    diveRow: lhDiveRow(h.cd, dv.rows),
+    inShortlist: isShortlisted(h.cd) || isShortlisted(pcCode5(h.cd)),
+    nLong: (Array.isArray(H) ? H : []).filter(x => x !== h && lhOn(x)).length,
+    hol: _ssHolidays(),
+  };
+}
+// 🧮 買う前の確認の 1 行: 深掘りがあるか (buyDate = 買う日。その日の 9:00 より前にできた深掘りだけが「買う前」) と長期の空き。
+// deep_dives.json を読めていなければ「読めず」(「なし」と言わない)。👀 の入れ方は発掘タブの候補カード (ここにボタンは置かない)
+function lhPretradeLine(code5, buyDate) {
+  const day = buyDate || ymdJST();
+  const dv = _lhDives();
+  if (!dv.ok) return '📘 深掘り: 深掘りのデータを読めず — 長期にできるかは確かめられません (🌍 市場か 💡 発掘の 🔄 再取得で読み直せます)';
+  const row = lhDiveRow(code5, dv.rows), first = lhDiveDay(row);
+  const at = dv.at ? ' (深掘りのデータは ' + _jstShort(dv.at) + ' 時点)' : '';
+  const why = '深掘りは決算短信を読んで作るので、ボットが短信を取り溜めている売買代金の上位 800 社だけです';
+  if (!first && row) {
+    return '📘 深掘り: まだ無し (👀 には入っています' + (row.waiting ? ': ' + row.waiting : '') + ') — できるまでは長期にできません。' + why + at;
+  }
+  if (!first) {
+    return '📘 深掘り: なし — このままでは長期にできません。👀 は 💡 発掘タブの候補カードから入れ、入れたら ☁️ 公開します (🔑 API設定)。' +
+      why + ' (ふつうは翌朝にできます)' + at;
+  }
+  const md = pcMd(first).replace(/\(.\)$/, ''), dayMd = pcMd(day).replace(/\(.\)$/, '');
+  if (!lhDiveBefore(row, day)) {
+    return '📘 深掘り: あり (' + (row.first_made_at ? _jstShort(row.first_made_at) : md) + ') — ただし ' + dayMd +
+      ' の寄り付き (9:00) より後にできたので、' + dayMd + ' に買うと「買う前の深掘り」になりません';
+  }
+  const n = (Array.isArray(H) ? H : []).filter(x => lhOn(x)).length;
+  if (n >= LH_MAX) return '📘 深掘り: あり (' + md + ') — 長期は ' + n + '/' + LH_MAX + ' で空きなし';
+  return '📘 深掘り: あり (' + md + ') — 買ったら 3 営業日以内に、現物・🛡 の ✅・👀 がそろえば長期にできます (長期 ' + n + '/' + LH_MAX + ')';
+}
+// 保有カードの 📘 の行 (現物の建玉だけ。優待・信用は出さない)。条件の目安・深掘りの日・選べる期限を出す。
+// 選べる期間を過ぎた・建日が不明 (形の崩れた日付も) なら 1 行だけ (古い建玉に毎回「選べません」を並べない)
+function lhCardHtml(h, i) {
+  if ((h.type || 'spot') !== 'spot' || h.yutai) return '';
+  const on = lhOn(h);
+  const box = (inner) => '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;justify-content:space-between;font-size:11px;margin-top:6px;padding:6px 8px;background:var(--s2);border-radius:8px">' + inner + '</div>';
+  const btn = (label) => '<button onclick="tLH(' + i + ')" style="background:var(--s2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:11px;padding:4px 8px;cursor:pointer;white-space:nowrap">' + label + '</button>';
+  const foot = '<span style="flex-basis:100%;font-size:10px;color:var(--t3)">長期にすると 10 日の ⏰ は出ません (ボットのスイッチを入れた日から・価格の損切りは同じ)。条件の最終判断はボットです。</span>';
+  const ctx = _lhCtx(h);
+  if (on) {
+    let msg = '<span>📘 ' + pcMd(on) + ' に選んだ</span>' + btn('外す');
+    if (!ctx.inShortlist) msg += '<span style="flex-basis:100%;color:#d97706;font-weight:700">👀 から外れているので、決算の深掘りが作られません</span>';
+    return box('<span>📘 長期枠</span>' + msg + foot);
+  }
+  const today = ymdJST();
+  if (!_isYmd(h.dt) || h.dt_unknown) return box('<span style="color:var(--t3)">📘 長期枠: 建日が不明なので選べません</span>');
+  const w = lhPickWindow(h.dt, today, ctx.hol);
+  if (!w.open) return box('<span style="color:var(--t3)">📘 長期枠: 選べる期間 (建日から 3 営業日) を過ぎました</span>');
+  const el = lhEligibility(h, today, ctx);
+  const first = lhDiveDay(ctx.diveRow);
+  const dive = !ctx.divesOk ? '深掘りのデータを読めず'
+    : !first ? '深掘り なし'
+    : '深掘り ' + pcMd(first).replace(/\(.\)$/, '') + (lhDiveBefore(ctx.diveRow, h.dt) ? ' (買う前)' : ' (建日の 9:00 より後)');
+  const rest = w.left > 0 ? 'あと ' + w.left + ' 営業日' : (today === w.last ? '今日まで' : '次の営業日の前まで');
+  const msg = el.ok ? '<span style="color:var(--t3)">条件はそろっています (ボットが毎晩見直します)</span>' + btn('📘 長期にする')
+    : '<span style="color:var(--t3)">今は選べません: ' + el.reasons.join('・') + '</span>';
+  return box('<span>📘 長期枠</span>' + msg +
+    '<span style="flex-basis:100%;color:var(--t3)">' + dive + '・選べるのは 〜' + pcMd(w.last) + ' まで (' + rest + ')・長期 ' + ctx.nLong + '/' + LH_MAX + '</span>' + foot);
+}
+function tLH(idx) {
+  const h = H[idx];
+  if (!h) return;
+  if (lhOn(h)) {
+    if (!confirm((h.nm || h.cd) + ' の 📘 長期を外しますか？ (10 日の ⏰ が戻ります)')) return;
+    lhSet(h, null);
+    toast('📘 を外しました');
+  } else {
+    const el = lhEligibility(h, ymdJST(), _lhCtx(h));
+    if (!el.ok) { toast('📘 ' + (h.nm || h.cd) + ': 今は選べません (' + el.reasons.join('・') + ')'); return; }
+    lhSet(h, ymdJST());
+    toast('📘 ' + (h.nm || h.cd) + ': 長期にしました');
   }
   sv(KH, H); rHold();
   maybeAutoPublish();   // 建玉チェック (ボット) に今夜から反映する
@@ -3835,6 +4108,7 @@ function renderPretrade() {
                  : '<div style="font-size:12px;color:var(--t3);line-height:1.6">決算日・権利落ちはこのデータに無い銘柄です (👀・建玉・押し目の候補だけ)。会社の IR で確かめてください。</div>';
   if (res.earnings) h += '<div style="font-size:10px;color:var(--t3)">決算日は前年の同じ四半期の開示日からの推定です。</div>';
   h += _marketScheduleHtml((window._pullbackData || {}).market_schedule);
+  h += '<div style="font-size:12px;margin-top:8px;line-height:1.6">' + _escape(lhPretradeLine(code5, buyDate)) + '</div>';
   h += '<div style="font-size:10px;color:var(--t3);margin-top:6px;line-height:1.5">※ 算術と、今の売買ルールとの照合です。売買の判断はご自身で。</div>';
   out.innerHTML = h;
 }
@@ -4354,10 +4628,11 @@ function aiReviewPrompt(hs, cands, research, today, macroSummary) {
   if (!hs.length) L.push('なし');
   hs.forEach(({h, rule}) => {
     L.push('- ' + h.cd + ' ' + (h.nm || '') + '・' + typeLabel(h.type) + '・' + h.sh + '株・買値 ' + h.bp + '円・現値 ' +
-      (rule ? rule.price : (h.cp || h.bp)) + '円 (時点: ' + (h.cp_at || '不明') + ')');
+      (rule ? rule.price : (h.cp || h.bp)) + '円 (時点: ' + (h.cp_at || '不明') + ')' + aiLongHoldNote(h));
     if (rule) {
+      L.push('  前日の終値: ' + aiCloseText(rule));
       L.push('  ルールの線: −8% の線 ' + rule.stop + '円 / +1R ' + rule.r1 + '円 / +2R ' + rule.r2 + '円 / 今は ' + rule.rNow +
-        'R / 保有 ' + (rule.heldBd == null ? '不明' : rule.heldBd + ' 営業日 (概算)'));
+        'R / 保有 ' + (rule.heldBd == null ? (rule.lh ? '期限なし (📘 長期)' : '不明') : rule.heldBd + ' 営業日 (概算)'));
       L.push('  ルールの状態: ' + (rule.states.length ? rule.states.map(s => s.label).join(' / ') : 'ルールに触れていない'));
     } else {
       L.push('  ルールの線: 買値が未確認のため計算できない');
@@ -4406,6 +4681,8 @@ async function doRev() {
   const resCard = revCard(REV_RESEARCH.icon, REV_RESEARCH.title, RESEARCH_PROVIDER === 'claude' ? '🧠 Claude' : '🤖 Gemini');
   const aiCard = revCard('🎯', 'AI の目安 (Claude・未検証)', '🧠 Claude');
   out.appendChild(resCard); out.appendChild(aiCard);
+  // 前日の終値 (pretrade.json) を読む。💱 を開く前でも 🛑 を終値で決める (30 分に 1 回まで取り直す・調べ物と並べて待つ)
+  const pcReady = loadPretrade().catch(() => {});
   let research = '';
   try {
     research = await callResearch(REV_RESEARCH.p(pf), null, null, 6000);
@@ -4416,7 +4693,8 @@ async function doRev() {
   const aiBody = aiCard.querySelector('.rbody');
   try {
     if (!CK) throw new Error('Claude のキーが未設定です (🔑API設定)');
-    const hs = H.filter(h => h && h.cd && !h.yutai).map(h => ({h, rule: aiRuleLines(h, h.cp || h.bp, today)}));
+    await pcReady;
+    const hs = H.filter(h => h && h.cd && !h.yutai).map(h => ({h, rule: aiRuleLines(h, h.cp || h.bp, today, aiLastClose(h))}));
     const cands = aiCandidatesForReview(window._pullbackData, 10);
     const macro = window._macroData && window._macroData.summary;
     const raw = await callClaude(aiReviewPrompt(hs, cands, research, today, macro), AI_GUIDANCE_SYSTEM, null, 12000,
@@ -4429,7 +4707,8 @@ async function doRev() {
       html += '<div style="font-weight:700;margin-top:6px">' + _escape(it.h.cd + ' ' + (it.h.nm || '')) + '</div>' +
         aiRuleBoxHTML(it.h, it.rule) + aiCallHTML(x.call, x.reasons, '', aiRuleConflict(x.call, it.rule));
       recordAiCall({date: today, code: aiCode5(it.h.cd), kind: 'exit', call: x.call, price: it.rule ? it.rule.price : (it.h.cp || it.h.bp),
-                    price_at: it.h.cp_at || null, rule: it.rule ? it.rule.states.map(s => s.key) : [], model: CLAUDE_MODEL, v: AI_GUIDANCE_VERSION});
+                    price_at: it.h.cp_at || null, rule: it.rule ? it.rule.states.map(s => s.key) : [], model: CLAUDE_MODEL, v: AI_GUIDANCE_VERSION,
+                    ...(lhOn(it.h) ? {lh: true} : {})});   // 📘 長期の建玉の目安 (後で長期とスイングを分けて採点する)
     });
     f.candidates.forEach(x => {
       const c = cands.find(y => y.code4 === x.code);
@@ -4867,25 +5146,25 @@ async function callResearch(prompt, sys, history, maxTokens) {
 //  - 目安は全部 ai_calls に記録して非公開リポへ書き出す → 30 件たまったら「目安どおりなら」を採点 (設計は後で)。
 //  - 以前 AI (2 世代前) に候補を選ばせた記録 (検証C) は勝率 28%・−0.25R。画面にも「未検証」と出す。
 // ============================================================
-const AI_GUIDANCE_VERSION = 'v1';
-const RULE_STOP_PCT = 0.08;       // ボットの config と同じ −8%
+const AI_GUIDANCE_VERSION = 'v2';
+const RULE_STOP_PCT = 0.08;       // ボットの config と同じ −8%。損切りかは前日の終値で決める (場中に触れただけでは 🛑 にしない)
 const RULE_TIME_STOP_BD = 10;     // 10 営業日 (+0.5R 以上なら延長可)
 const AI_CALLS_KEY = 'tj_ai_calls';
 const AI_CALLS_MAX = 500;
 const AI_UNVERIFIED_NOTE = 'AI の意見・未検証 (以前 AI に選ばせた記録は勝率 28%)・外れることがあります。決めるのは自分です。';
 const AI_GUIDANCE_PRINCIPLES =
   '【考え方の土台 ' + AI_GUIDANCE_VERSION + ' (上ほど強い)】\n' +
-  '[1] 損を小さく: ルールの状態に「−8% の線に到達」か「自分の損切りに到達」があれば、目安は必ず「損切り」。損切りラインを遠ざけない・ナンピンしない (−8% は +8.7% で戻るが −15% は +17.6% 要る)。\n' +
+  '[1] 損を小さく: 終値で −8% (前日の終値) を下回ったら (自分で入れた損切りも前日の終値で判定)、目安は必ず「損切り」(場中に触れただけでは決めない。ルールの状態が「現値 (…時点) は…線の下」や「終値を読めていない」なら損切りと決めつけず、終値で決める)。SBI の保険の逆指値は買値の −12%、持ち株の合計は資産の 100% まで。損切りラインを遠ざけない・ナンピンしない (−8% は +8.7% で戻るが −15% は +17.6% 要る)。\n' +
   '[2] 買った根拠 (上昇の流れ・押し目の形・決算の裏付け) が崩れた事実があれば、−8% の前でも撤退を考える。\n' +
   '[3] 利を伸ばす: +1R 以上なら損切りは買値へ、+2R で一部利確、勢いが続く間は残りを持つ。早すぎる小さな利確を避ける。\n' +
-  '[4] 10 営業日たっても伸びなければ (+0.5R 未満) 撤退を考える。\n' +
+  '[4] スイングは 10 営業日たっても伸びなければ (+0.5R 未満) 撤退を考える。📘 長期の建玉は期限で撤退を考えず、決算の事実 (増収増益が続いているか) と値段の線 (−8%・保険の −12%) で考える。\n' +
   '[5] 決算・権利落ちが近ければ、そのリスクを書く (窓が開くと −8% で切れない)。\n' +
   '[6] 地合いが caution 以上なら新規は控えめに、halt は新規なし。\n' +
   '[7] 勝率より期待値 (R で考える)。勝率 50% でも損益比 1:2 なら資産は増える。\n' +
   '[8] 逆張り・売買のしすぎをしない。迷ったら見送る。新しい候補は渡した機械の候補の中からだけ。\n' +
   '[9] 事実と意見を分ける。数字は渡したものだけを使い、計算し直さない。渡していない株価・日付・ニュースを作らない。';
 const AI_GUIDANCE_SYSTEM =
-  'あなたは日本株スイングトレード (損切り −8%・損益比 1:2・保有は数日〜数週間) の「売買の目安」を出す AI です。' +
+  'あなたは日本株スイングトレード (損切り −8%・損益比 1:2・保有は数日〜数週間 (📘 長期の建玉は除く)) の「売買の目安」を出す AI です。' +
   'あなたの目安は未検証の意見で、最終判断はユーザーです。「必ず」「確実」のような外れない前提の言い方はしません。\n' +
   AI_GUIDANCE_PRINCIPLES + '\n' +
   '理由はそれぞれ 1 文で、先頭に根拠の番号を [1] のように付けます。';
@@ -4922,7 +5201,26 @@ function aiWeekdaysBetween(fromYmd, toYmd) {
 // ルールの線 (純関数・ボットの建玉チェックと同じ物差し)。−8% の線・+1R・+2R は買値から。
 // 自分で入れた損切り (sl) は別に見る。+1R に終値で届いたか (建値ストップ) は終値の履歴が要るので
 // ここでは判定せず、夜の建玉チェック (LINE) を正とする。買値が未確認なら null。
-function aiRuleLines(h, cp, today) {
+// 直近の終値 (🧮 と同じ pretrade.json)。💱 を開く前でも端末の控えから読む (_pcPayload)。
+// 控えも無い・銘柄が無ければ null (ここでは取りに行かない。🤝 と 🎯 は先に loadPretrade を待つ)。
+// 控えの終値が「前の営業日」より古ければ読めていない扱い (null)。鍵切れ・オフラインで古い控えが残っても
+// 何週間も前の終値を「前日の終値」と言わない。祝日の一覧が空 (不明) のときは 1 営業日ぶん余裕を見る。
+function aiLastClose(h, today) {
+  const pay = _pcPayload();
+  const s = pay && pay.stocks && h ? pay.stocks[pcCode5(h.cd)] : null;
+  if (!(s && Number(s.c) > 0)) return null;
+  const hol = _ssHolidays();
+  let d = new Date((today || ymdJST()) + 'T00:00:00Z').getTime(), need = hol.length ? 1 : 2;
+  while (need > 0) {
+    d -= 86400000;
+    if (pcIsBiz(new Date(d).toISOString().slice(0, 10), hol)) need--;
+  }
+  const asOf = pay.as_of || '';
+  if (asOf < new Date(d).toISOString().slice(0, 10)) return null;
+  return {c: Number(s.c), as_of: asOf};
+}
+
+function aiRuleLines(h, cp, today, close) {
   const bp = Number(h && h.bp) || 0;
   if (!h || h.bp_unknown || !(bp > 0)) return null;
   const dir = ((h.type || 'spot') === 'margin_short') ? -1 : 1;
@@ -4931,12 +5229,35 @@ function aiRuleLines(h, cp, today) {
   const stop = Math.round(bp - dir * r), r1 = Math.round(bp + dir * r), r2 = Math.round(bp + dir * 2 * r);
   const sl = Number(h.sl) > 0 ? Number(h.sl) : null;
   const rNow = Math.round((price - bp) * dir / r * 100) / 100;
-  const heldBd = (!h.dt_unknown && h.dt) ? aiWeekdaysBetween(h.dt, today) : null;
+  // 📘 長期の建玉は期限で見ない (保有日数の線を出さない)
+  const heldBd = (!lhOn(h) && !h.dt_unknown && h.dt) ? aiWeekdaysBetween(h.dt, today) : null;
   const below = (line) => dir > 0 ? price <= line : price >= line;
   const above = (line) => dir > 0 ? price >= line : price <= line;
   const states = [];
-  if (below(stop)) states.push({key: 'stop', label: '🛑 −8% の線に到達 (ルールでは損切り)'});
-  else if (sl && below(sl)) states.push({key: 'sl', label: '🛑 自分の損切り (' + sl + '円) に到達'});
+  // 損切りは前日の終値で決める。使えるのは建日以後の終値だけ (建日より前の終値の日にこの建玉は無かった)。
+  // 建日が不明 (保有スクショの取込) なら dt = 取込日 = いちばん遅い建日で、ボットの夜の 🛑 も取込日からの終値で見る (2026-12-01)。
+  // 終値は線の上 (または建日より前の終値しか無い) で現値だけが線の下なら、中立の 1 行 (🛑 にしない)。
+  // 終値そのものを読めていない (pretrade.json の控えも無い・銘柄が無い) なら、そう書いて夜の LINE の 🛑 を見てもらう。
+  const hasClose = !!close && Number(close.c) > 0;
+  const clOk = hasClose && /^\d{4}-\d{2}-\d{2}$/.test(String(h.dt || '')) && String(close.as_of || '') >= String(h.dt);
+  const cl = clOk ? Number(close.c) : null;
+  const clBelow = (line) => cl != null && (dir > 0 ? cl <= line : cl >= line);
+  const mdm = /^\d{4}-(\d{2})-(\d{2})$/.exec(close && close.as_of || '');
+  const md = mdm ? Number(mdm[1]) + '/' + Number(mdm[2]) : '';
+  // 現値はいつの値か (場中とは限らない: 保有スクショの取込・手入力の日)
+  const atm = /^\d{4}-(\d{2})-(\d{2})/.exec(String(h.cp_at || ''));
+  const at = atm ? Number(atm[1]) + '/' + Number(atm[2]) + ' 時点' : '時点不明';
+  if (clBelow(stop)) states.push({key: 'stop', label: '🛑 前日の終値 (' + md + ') が −8% の線の下 (ルールでは損切り)'});
+  else if (sl && clBelow(sl)) states.push({key: 'sl', label: '🛑 前日の終値 (' + md + ') が自分の損切り (' + sl + '円) の下'});
+  else if (below(stop)) {
+    // 🛑・中立・読めずの 3 つの文は stock-checker の説明書 09 がそのまま引いている。変えるなら説明書も一緒に
+    states.push(hasClose ? {key: 'intraday', label: '現値 (' + at + ') は −8% の線の下 (損切りかは終値で決める)'}
+                         : {key: 'noclose', label: '終値を読めていない — 夜の LINE の 🛑 を確かめる'});
+  } else if (sl && below(sl)) {
+    // 自分の損切りはボットの夜の 🛑 の対象ではない (書き出しに sl は無い) → 自分で終値を確かめてもらう
+    states.push(hasClose ? {key: 'intraday', label: '現値 (' + at + ') は自分の損切り (' + sl + '円) の下 (損切りかは終値で決める)'}
+                         : {key: 'noclose', label: '終値を読めていない — 自分の損切り (' + sl + '円) を終値で下回ったかを確かめる'});
+  }
   if (above(r2)) states.push({key: 'r2', label: '🎯 +2R に到達 (ルールでは一部利確)'});
   else if (above(r1)) states.push({key: 'r1', label: '🔒 +1R 以上 (損切りを買値へ。終値で届いたかは夜の LINE が正)'});
   if (heldBd != null && heldBd >= RULE_TIME_STOP_BD && rNow < 0.5) {
@@ -4945,7 +5266,9 @@ function aiRuleLines(h, cp, today) {
   if (!states.length && Math.abs(price - stop) / price <= 0.02) {
     states.push({key: 'near', label: '⚠️ −8% の線まであと ' + (Math.abs(price - stop) / price * 100).toFixed(1) + '%'});
   }
-  return {bp, price, stop, r1, r2, sl, rNow, heldBd, states};
+  // close: 判定に使った前日の終値 (使えなければ null)・lh: 📘 長期を選んだ日 (AI と 📏 に渡す)
+  return {bp, price, stop, r1, r2, sl, rNow, heldBd, states,
+          close: clOk ? {c: cl, as_of: String(close.as_of || '')} : null, lh: lhOn(h) || null};
 }
 
 // ルールと AI の目安の食い違い (純関数)。損切りの位置なのに損切り以外・+2R なのに継続。
@@ -4974,6 +5297,16 @@ function aiCode5(cd) {
 function getAiCalls() { return ld(AI_CALLS_KEY, []); }
 function recordAiCall(entry) { sv(AI_CALLS_KEY, aiUpsertCall(getAiCalls(), entry, AI_CALLS_MAX)); }
 
+// 📘 長期の建玉なら【保有】に足す 1 句 (2026-12-01・AI が長期かを知らずに 10 営業日の期限で考えていた)。スイングは空文字
+function aiLongHoldNote(h) {
+  const on = lhOn(h);
+  return on ? '・📘 長期 (' + pcMd(on).replace(/\(.\)$/, '') + ' に選んだ・期限で撤退を考えない)' : '';
+}
+// 判定に使った前日の終値。読めていない (控えが無い・建日より前の終値しか無い) なら「不明」— 現値を場中の値とは言わない
+function aiCloseText(rule) {
+  return rule && rule.close ? rule.close.c + '円 (' + rule.close.as_of + ')' : '不明';
+}
+
 // 🤝 売買判断の頼み (純関数)。数字は計算済みのものだけを渡す。
 function aiExitPrompt(h, rule, research, today, macroSummary) {
   // 建日: 保有スクショだけで入った建玉の dt は「取込日」で建日ではない (dt_unknown)。経過日数を主張させない。
@@ -4981,12 +5314,13 @@ function aiExitPrompt(h, rule, research, today, macroSummary) {
     ? '不明 (' + h.dt + ' は保有スクショの取込日で、実際の建日ではありません。経過日数は判断に使わないでください)'
     : (h.dt ? h.dt : '不明');
   const L = ['今日: ' + today,
-    '【保有】' + h.cd + ' ' + (h.nm || '') + '・' + typeLabel(h.type) + '・' + h.sh + '株・買値 ' + h.bp + '円・建日 ' + since,
+    '【保有】' + h.cd + ' ' + (h.nm || '') + '・' + typeLabel(h.type) + '・' + h.sh + '株・買値 ' + h.bp + '円・建日 ' + since + aiLongHoldNote(h),
     '【現値】' + (rule ? rule.price : (h.cp || h.bp)) + '円 (時点: ' + (h.cp_at || '不明 (保有スクショの取込か手入力の日)') + ')'];
   if (rule) {
+    L.push('【前日の終値】' + aiCloseText(rule));
     L.push('【ルールの線 (計算済み・この数字を使う)】−8% の線 ' + rule.stop + '円 / +1R ' + rule.r1 + '円 / +2R ' + rule.r2 +
       '円 / 自分の損切り ' + (rule.sl ? rule.sl + '円' : '未入力') + ' / 今は ' + rule.rNow + 'R / 保有 ' +
-      (rule.heldBd == null ? '不明' : rule.heldBd + ' 営業日 (土日を除いた概算)'));
+      (rule.heldBd == null ? (rule.lh ? '期限なし (📘 長期)' : '不明') : rule.heldBd + ' 営業日 (土日を除いた概算)'));
     L.push('【ルールの状態】' + (rule.states.length ? rule.states.map(s => s.label).join(' / ') : 'ルールに触れていない'));
   } else {
     L.push('【ルールの線】買値が未確認のため計算できない');
@@ -5021,7 +5355,8 @@ function aiRuleBoxHTML(h, rule) {
     '<div>−8% の線 <b>' + f(rule.stop) + '</b> ／ +1R ' + f(rule.r1) + ' ／ +2R ' + f(rule.r2) +
     (rule.sl ? ' ／ 自分の損切り ' + f(rule.sl) : '') + '</div>' +
     '<div>現値 ' + f(rule.price) + ' (' + (rule.rNow >= 0 ? '+' : '') + rule.rNow + 'R・時点 ' + _escape(h.cp_at || '取込か手入力の日') + ')' +
-    (rule.heldBd != null ? ' ／ 保有 ' + rule.heldBd + ' 営業日 (概算)' : '') + '</div>' +
+    (rule.heldBd != null ? ' ／ 保有 ' + rule.heldBd + ' 営業日 (概算)'
+      : rule.lh ? ' ／ 📘 長期 (' + pcMd(rule.lh).replace(/\(.\)$/, '') + ' に選んだ・期限なし)' : '') + '</div>' +
     '<div style="margin-top:4px;font-weight:700">' + st + '</div></div>';
 }
 
