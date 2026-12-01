@@ -65,7 +65,7 @@ vm.runInContext([
   grab('_escape'), grab('_num'), grab('_marketScheduleHtml'),
   grab('pcTick'), grab('pcToward'), grab('pcCode5'), grab('pcIsBiz'), grab('pcAddBiz'), grab('pcYen'), grab('pcMd'),
   grab('pcRangeBucket'), grab('pcPlan'), grab('_fetchPretrade', 'async '), grab('loadPretrade', 'async '),
-  grab('_pcErrText'), grab('lhOn'), grab('lhPretradeLine'), 'const LH_MAX = 3;', grab('renderPretrade'), grab('checkMacroWarning'),
+  grab('_pcErrText'), grab('lhOn'), grab('_jstShort'), grab('_lhDives'), grab('lhDiveRow'), grab('lhDiveDay'), grab('lhDiveBefore'), grab('lhPretradeLine'), 'const LH_MAX = 3;', grab('renderPretrade'), grab('checkMacroWarning'),
 ].join('\n'), sb);
 const run = c => vm.runInContext(c, sb);
 
