@@ -5203,10 +5203,21 @@ function aiWeekdaysBetween(fromYmd, toYmd) {
 // ここでは判定せず、夜の建玉チェック (LINE) を正とする。買値が未確認なら null。
 // 直近の終値 (🧮 と同じ pretrade.json)。💱 を開く前でも端末の控えから読む (_pcPayload)。
 // 控えも無い・銘柄が無ければ null (ここでは取りに行かない。🤝 と 🎯 は先に loadPretrade を待つ)。
-function aiLastClose(h) {
+// 控えの終値が「前の営業日」より古ければ読めていない扱い (null)。鍵切れ・オフラインで古い控えが残っても
+// 何週間も前の終値を「前日の終値」と言わない。祝日の一覧が空 (不明) のときは 1 営業日ぶん余裕を見る。
+function aiLastClose(h, today) {
   const pay = _pcPayload();
   const s = pay && pay.stocks && h ? pay.stocks[pcCode5(h.cd)] : null;
-  return (s && Number(s.c) > 0) ? {c: Number(s.c), as_of: pay.as_of || ''} : null;
+  if (!(s && Number(s.c) > 0)) return null;
+  const hol = _ssHolidays();
+  let d = new Date((today || ymdJST()) + 'T00:00:00Z').getTime(), need = hol.length ? 1 : 2;
+  while (need > 0) {
+    d -= 86400000;
+    if (pcIsBiz(new Date(d).toISOString().slice(0, 10), hol)) need--;
+  }
+  const asOf = pay.as_of || '';
+  if (asOf < new Date(d).toISOString().slice(0, 10)) return null;
+  return {c: Number(s.c), as_of: asOf};
 }
 
 function aiRuleLines(h, cp, today, close) {

@@ -424,6 +424,27 @@ const before = (row, entry) => { sb.__r = row; sb.__e = entry; return run('lhDiv
   sb.__p6 = { cd: '3778', sh: 100, bp: 1000, dt: '2026-11-25', type: 'spot', cp: 850 };
   sb.__r6 = run("aiRuleLines(__p6, 850, '2026-11-30', aiLastClose(__p6))");
   chk(sb.__r6.states[0].key === 'stop' && run("aiRuleConflict('継続', __r6)").startsWith('⚠️'), '💱 を開く前でも −15% の建玉は 🛑・「継続」に ⚠️');
+  // 古い控えの終値は使わない: 前の営業日より前なら「終値を読めていない」
+  const fresh = (asOf, hol, c) => { sb._pc = { payload: { as_of: asOf, holidays: hol, stocks: { '37780': { c: c || 850 } } } }; };
+  const lcAt = (today) => run("aiLastClose({cd: '3778'}, '" + today + "')");
+  sb.__hOld = { cd: '3778', sh: 100, bp: 1000, dt: '2026-11-25', type: 'spot', cp: 850 };
+  fresh('2026-11-27', ['2026-11-23']);
+  chk(lcAt('2026-11-30') && lcAt('2026-11-30').c === 850, '月曜に前の金曜の終値は使う');
+  fresh('2026-11-30', ['2026-11-23']);
+  sb.__cOk = lcAt('2026-12-01');
+  chk(sb.__cOk && sb.__cOk.as_of === '2026-11-30', '前の営業日の終値は使う');
+  chk(run("aiRuleLines(__hOld, 850, '2026-12-01', __cOk)").states[0].key === 'stop', '前の営業日の終値が線の下なら 🛑');
+  fresh('2026-11-20', ['2026-11-23']);
+  sb.__cOld = lcAt('2026-12-01');
+  chk(sb.__cOld === null, '3 営業日前の終値は読めていない扱い (null)');
+  sb.__stOld = run("aiRuleLines(__hOld, 850, '2026-12-01', __cOld)");
+  chk(sb.__stOld.states.length === 1 && sb.__stOld.states[0].key === 'noclose' && sb.__stOld.states[0].label === '終値を読めていない — 夜の LINE の 🛑 を確かめる' && sb.__stOld.close === null,
+      '古い終値では 🛑 を作らず「終値を読めていない」');
+  chk(run("aiRuleConflict('継続', __stOld)") === '', '古い終値で「継続」を ⚠️ にしない');
+  fresh('2026-11-20', ['2026-11-23']);
+  chk(lcAt('2026-11-24') && lcAt('2026-11-24').c === 850, '祝日 (11/23) の翌営業日 11/24 に連休前 (11/20) の終値は使う');
+  fresh('2026-11-20', []);
+  chk(lcAt('2026-11-24') && lcAt('2026-11-24').c === 850, '祝日の一覧が空でも余裕を見て連休前の終値は使う');
   chk(/try \{ await loadPretrade\(\); \} catch \(e\) \{\}[\s\S]*aiRuleLines\(h, cp, today, aiLastClose\(h\)\)/.test(grab('analyzeHolding', 'async ')),
       '🤝 は終値 (pretrade.json) を読んでからルールの線を計算する');
   const rev = grab('doRev', 'async ');
