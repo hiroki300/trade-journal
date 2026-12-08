@@ -3684,7 +3684,12 @@ function pcPlan(o) {
     target: pcToward(p * (1 + r.stop_loss_pct * r.target_rr), p),
     deadline, checks, over: checks.filter(c => !c.ok).length,
     sameSector: o.sector ? held.filter(h => h.sector === o.sector && h.code5 !== o.code5) : [],
-    earnings: f && f.next_earnings ? { date: f.next_earnings, inWindow: inWin(f.next_earnings) } : null,
+    // kind (2026-12-05・stock-checker の earnings_schedule): scheduled = 会社が東証に届け出た予定日 /
+    // estimate = 前年の同じ四半期からの推定 / undecided = 会社が「未定」と届け出た (日付なし・推定で埋めない)。
+    // kind が無い (ボットの flag OFF) は estimate = 今と同じ。
+    earnings: f && (f.next_earnings || f.next_earnings_kind === 'undecided')
+      ? { date: f.next_earnings || null, kind: f.next_earnings_kind || 'estimate', pub: f.next_earnings_pub || null,
+          inWindow: inWin(f.next_earnings) } : null,
     ex: f && f.ex ? Object.assign({ inWindow: inWin(f.ex.last_buy_date) || inWin(f.ex.ex_date) }, f.ex) : null,
     lastDisclosure: f ? f.last_disclosure || null : null,
   };
@@ -4099,14 +4104,20 @@ function renderPretrade() {
       ? '保有: ' + _escape(res.sameSector.map(x => x.name).join('・')) : '保有なし');
   }
   const ev = [];
-  if (res.earnings) ev.push((res.earnings.inWindow ? '⚠️ ' : '') + '決算の推定 ' + pcMd(res.earnings.date) + (res.earnings.inWindow ? ' (期間中)' : ' (期間の外)'));
+  const ern = res.earnings, ernWin = ern && ern.inWindow ? '期間中' : '期間の外';
+  if (ern && ern.kind === 'undecided') ev.push('決算の予定日は未定 (' + pcMd(ern.pub) + ' の届け出)');
+  else if (ern && ern.kind === 'scheduled') ev.push((ern.inWindow ? '⚠️ ' : '') + '決算の予定 ' + pcMd(ern.date) + ' (会社の届け出・' + ernWin + ')');
+  else if (ern) ev.push((ern.inWindow ? '⚠️ ' : '') + '決算の推定 ' + pcMd(ern.date) + ' (' + ernWin + ')');
   if (res.ex) ev.push((res.ex.inWindow ? '⚠️ ' : '') + '権利付最終日 ' + pcMd(res.ex.last_buy_date) + '・権利落ち ' + pcMd(res.ex.ex_date) +
     ' (' + res.ex.kind + (res.ex.inWindow ? '・期間中' : '・期間の外') + ')');
   if (res.lastDisclosure) ev.push('直近の開示 ' + pcMd(res.lastDisclosure.date) + ' ' + res.lastDisclosure.label);
   h += '<div style="font-size:12px;font-weight:700;margin:8px 0 2px">期間中 (〜' + _escape(pcMd(res.deadline)) + ')</div>';
   h += ev.length ? ev.map(t => '<div style="line-height:1.6">' + _escape(t) + '</div>').join('')
                  : '<div style="font-size:12px;color:var(--t3);line-height:1.6">決算日・権利落ちはこのデータに無い銘柄です (👀・建玉・押し目の候補だけ)。会社の IR で確かめてください。</div>';
-  if (res.earnings) h += '<div style="font-size:10px;color:var(--t3)">決算日は前年の同じ四半期の開示日からの推定です。</div>';
+  if (ern) h += '<div style="font-size:10px;color:var(--t3)">' + (ern.kind === 'estimate'
+    ? '決算日は前年の同じ四半期の開示日からの推定です。'
+    : ern.kind === 'scheduled' ? '決算の予定は会社が東証に届け出た日です。'
+    : '会社が決算の予定日を「未定」と届け出ています。決まるまで推定の日は出しません。') + '</div>';
   h += _marketScheduleHtml((window._pullbackData || {}).market_schedule);
   h += '<div style="font-size:12px;margin-top:8px;line-height:1.6">' + _escape(lhPretradeLine(code5, buyDate)) + '</div>';
   h += '<div style="font-size:10px;color:var(--t3);margin-top:6px;line-height:1.5">※ 算術と、今の売買ルールとの照合です。売買の判断はご自身で。</div>';
