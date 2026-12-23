@@ -67,7 +67,7 @@ chk(html2.includes('サンリオ'), 'カード自体は従来どおり描画さ�
 
 console.log('--- フロントで言葉を作り直していない ---');
 const card = grab('_renderPullbackCard');
-chk(card.includes("block('📐', 'よく売買された価格帯', b.levels"), 'brief.levels をそのまま渡すだけ');
+chk(card.includes("'よく売買された価格帯', b.levels"), 'brief.levels をそのまま渡すだけ');
 for (const w of ['日ぶん下', '厚い帯', '均等に散らばった']) {
   chk(!card.includes(w), `カード側で文言を組み立てていない (${w})`);
 }

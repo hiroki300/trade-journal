@@ -267,7 +267,8 @@ select.fi{appearance:none;-webkit-appearance:none;}
   <div id="deventradar" style="margin-bottom:14px">読み込み中…</div>
 
   <div class="sec-lbl">🔥 ピックアップ <span id="pullbackCount"></span></div>
-  <div style="font-size:11px;color:var(--t3);margin-bottom:8px;padding:0 4px;line-height:1.4">「60日高値から浅く押した ＋ 上昇基調は維持 ＋ 直近決算が増収増益」を満たす銘柄の機械抽出です。<b>買いシグナルではありません</b>（エッジ未検証・最終判断は決算短信等の一次情報で）。<br>※ 該当数が多い日は条件がゆるく当たっている局面、少ない日は絞り込めている局面です。<b>どちらが有利かは検証していません</b>（該当数に予測力があるかは未測定）。<br>※ 📐の「◯日ぶん」は<b>その銘柄がふだん1日で動く値幅</b>を1とした距離です（¥300の株と¥35,000の株を同じ物差しで比べるため）。価格帯は<b>日足からの推計</b>（1日の出来高を高値〜安値へ均等配分）で、実際の約定分布ではありません。窓は直近100営業日なので<b>52週高安は範囲外</b>。そこで反発する/止まるという意味ではありません（予測力は未測定）。</div>
+  <div id="pullbackWordsOld" style="font-size:11px;color:var(--t3);margin-bottom:8px;padding:0 4px;line-height:1.4">「60日高値から浅く押した ＋ 上昇基調は維持 ＋ 直近決算が増収増益」を満たす銘柄の機械抽出です。<b>買いシグナルではありません</b>（エッジ未検証・最終判断は決算短信等の一次情報で）。<br>※ 該当数が多い日は条件がゆるく当たっている局面、少ない日は絞り込めている局面です。<b>どちらが有利かは検証していません</b>（該当数に予測力があるかは未測定）。<br>※ 📐の「◯日ぶん」は<b>その銘柄がふだん1日で動く値幅</b>を1とした距離です（¥300の株と¥35,000の株を同じ物差しで比べるため）。価格帯は<b>日足からの推計</b>（1日の出来高を高値〜安値へ均等配分）で、実際の約定分布ではありません。窓は直近100営業日なので<b>52週高安は範囲外</b>。そこで反発する/止まるという意味ではありません（予測力は未測定）。</div>
+  <div id="pullbackWordsNew" style="display:none;font-size:11px;color:var(--t3);margin-bottom:8px;padding:0 4px;line-height:1.4">「60日の高値から少し下げた ＋ 75日の平均株価より上にいる ＋ 直近の決算で売上も利益も1年前より増えた」会社を、機械が抜き出したものです。<b>買いの合図ではありません</b>（この選び方で勝てるかは未検証・最後は決算短信などの一次情報で）。<br>※ 会社の数が多い日と少ない日の、<b>どちらが有利かは検証していません</b>。<br>※ 📐の「普段の値幅の◯日ぶん」は、<b>その株がふだん1日で動く幅</b>を1とした距離です（300円の株と35,000円の株を同じ物差しで比べるため）。売買の多い値段は<b>日足からの推計</b>（1日の取引の量を、その日の高値〜安値に同じだけ割りふったもの）で、実際に売買された値段の記録ではありません。見ているのは直近100営業日なので、<b>52週の高値・安値は入っていません</b>。そこで株価が止まる・向きが変わるという意味ではありません（効くかは未測定）。</div>
   <div id="dpullback" style="margin-bottom:14px">読み込み中…</div>
 
   <div class="sec-lbl">🔎 👀 ウォッチの深掘り <span id="deepDiveCount"></span></div>
@@ -278,8 +279,9 @@ select.fi{appearance:none;-webkit-appearance:none;}
   <div style="font-size:11px;color:var(--t3);margin-bottom:8px;padding:0 4px;line-height:1.4">登録した優待銘柄の<b>権利付最終日</b>（＝この日の引けまで持てば権利が取れる日）が近い順です。<b>おすすめ順ではありません</b>。<br>※ 翌営業日の<b>権利落ち日</b>には、配当・優待の相当額ぶん株価が機械的に下がります。優待の内容・条件は会社IRの一次情報でご確認ください。</div>
   <div id="dyutai" style="margin-bottom:14px">読み込み中…</div>
 
-  <div class="sec-lbl">🔎 別の観点: 割安成長 (井村流) <span id="candBriefCount"></span></div>
-  <div style="font-size:11px;color:var(--t3);margin-bottom:8px;padding:0 4px;line-height:1.4">※ 需給（信用残・空売残）は週次更新のため、数日程度のタイムラグがあります。</div>
+  <div class="sec-lbl">🔎 別の観点: <span id="briefTitleOld">割安成長 (井村流)</span><span id="briefTitleNew" style="display:none">利益の伸びと比べて株価が低めの会社（井村流）</span> <span id="candBriefCount"></span></div>
+  <div id="briefWordsOld" style="font-size:11px;color:var(--t3);margin-bottom:8px;padding:0 4px;line-height:1.4">※ 需給（信用残・空売残）は週次更新のため、数日程度のタイムラグがあります。</div>
+  <div id="briefWordsNew" style="display:none;font-size:11px;color:var(--t3);margin-bottom:8px;padding:0 4px;line-height:1.4">※ 信用取引・空売りの数字は週に1回の公表なので、数日ほど遅れます。</div>
   <div id="dcandbriefs" style="margin-bottom:14px">読み込み中…</div>
 
 
@@ -1439,6 +1441,17 @@ function _marketScheduleHtml(s) {
   '</div>';
 }
 
+// 言葉の言い換え (stock-checker の PLAIN_WORDS_PWA_ENABLED・2026-12-23)。
+// 公開 JSON の plain_words が true のときだけ、カードの文 (バックエンドが言い換える) に合わせて見出しも
+// 平易な言い方にする。印が無い / false なら今の見出しのまま。数字・印・並び順は変えない。
+// 静的な見出しは「…Old」「…New」の 2 つを HTML に置いてあり、どちらを出すかだけを切り替える。
+function _swapWords(prefix, plain) {
+  const o = document.getElementById(prefix + 'Old'), n = document.getElementById(prefix + 'New');
+  if (!o || !n) return;
+  o.style.display = plain ? 'none' : '';
+  n.style.display = plain ? '' : 'none';
+}
+
 function renderPullback(d) {
   const el = document.getElementById('dpullback');
   const countEl = document.getElementById('pullbackCount');
@@ -1450,17 +1463,23 @@ function renderPullback(d) {
     return;
   }
 
+  const plain = d.plain_words === true;
+  _swapWords('pullbackWords', plain);
+
   if (countEl) {
     countEl.textContent = d.candidate_count != null ? '(' + d.candidate_count + '件)' : '';
   }
 
-  const asOf = d.as_of_date ? '<div style="font-size:11px;color:var(--t3);margin-bottom:8px;padding:0 4px;">📅 ' + _escape(d.as_of_date) + ' の終値時点 / 母集団 ' + _escape(String(d.universe_size || '—')) + '銘柄 → 押し目 ' + _escape(String(d.pullback_passed || 0)) + '銘柄 → 決算通過 ' + _escape(String(d.candidate_count || 0)) + '銘柄</div>' : '';
+  const asOf = d.as_of_date ? '<div style="font-size:11px;color:var(--t3);margin-bottom:8px;padding:0 4px;">📅 ' + _escape(d.as_of_date) + ' の終値時点 / ' + (plain ? '調べた会社 ' : '母集団 ') + _escape(String(d.universe_size || '—')) + (plain ? '社 → 株価の条件に合った ' : '銘柄 → 押し目 ') + _escape(String(d.pullback_passed || 0)) + (plain ? '社 → 決算の条件も合った ' : '銘柄 → 決算通過 ') + _escape(String(d.candidate_count || 0)) + (plain ? '社</div>' : '銘柄</div>') : '';
   const breadth = _breadthLine(d.breadth) + _marketScheduleHtml(d.market_schedule);
   const sortHtml =
     '<div style="display:flex;gap:6px;margin-bottom:8px;padding:0 4px;">' +
       '<button onclick="togglePullbackSort()" style="background:none;border:1px dashed var(--border);border-radius:8px;color:var(--t3);font-size:11px;font-weight:600;padding:6px 12px;cursor:pointer;">' +
-        (_pullbackSort === 'turn' ? '↕ 並び: 転換の近い順（タップで深い順）'
-                                  : '↕ 並び: 押し目の深い順（タップで転換順）') +
+        (plain
+          ? (_pullbackSort === 'turn' ? '↕ 並び: 当日の動きの順（タップで下げ幅の大きい順）'
+                                      : '↕ 並び: 下げ幅の大きい順（タップで当日の動きの順）')
+          : (_pullbackSort === 'turn' ? '↕ 並び: 転換の近い順（タップで深い順）'
+                                      : '↕ 並び: 押し目の深い順（タップで転換順）')) +
       '</button>' +
     '</div>';
 
@@ -1477,7 +1496,7 @@ function renderPullback(d) {
                         ((a.pullback || {}).drawdown_60d_pct || 0));
   }
   const shown = _pullbackShowAll ? all : all.slice(0, PULLBACK_SHOW_LIMIT);
-  const cardsHtml = shown.map(c => _renderPullbackCard(c)).join('');
+  const cardsHtml = shown.map(c => _renderPullbackCard(c, plain)).join('');
 
   let moreHtml = '';
   if (all.length > PULLBACK_SHOW_LIMIT) {
@@ -1640,7 +1659,7 @@ function renderDeepDives(d) {
   el.innerHTML = d.rows.map(r => _deepDiveHtml(r, labels)).join('');
 }
 
-function _renderPullbackCard(c) {
+function _renderPullbackCard(c, plain) {
   const b = c.brief || {};
   const code4 = c.ticker || (c.code ? c.code.slice(0, 4) : '');
   const code4Enc = encodeURIComponent(code4);
@@ -1668,7 +1687,7 @@ function _renderPullbackCard(c) {
           : '') +
       '</div>' +
       '<div style="text-align:right;white-space:nowrap;margin-left:6px;">' +
-        (dd != null ? '<div style="font-size:13px;font-weight:700;color:var(--red);">-' + _escape(String(dd)) + '%</div><div style="font-size:9px;color:var(--t3);">60日高値比</div>' : '') +
+        (dd != null ? '<div style="font-size:13px;font-weight:700;color:var(--red);">-' + _escape(String(dd)) + '%</div><div style="font-size:9px;color:var(--t3);">' + (plain ? '60日の高値から' : '60日高値比') + '</div>' : '') +
         (function () {
           if (!codeId) return '';
           const on = isShortlisted(codeId);
@@ -1722,7 +1741,7 @@ function _renderPullbackCard(c) {
   return '<div style="background:var(--s1);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;box-shadow:var(--shadow)">' +
     headerHtml +
     aiHtml +
-    block('📉', '押し目の状況', b.pullback, 'var(--acc)') +
+    block('📉', plain ? 'どれだけ下げたか・株価の流れ' : '押し目の状況', b.pullback, 'var(--acc)') +
     block('⏱', '当日の動き', b.turn, '#10b981') +
     exDateHtml +
     marginAlertHtml +
@@ -1733,11 +1752,11 @@ function _renderPullbackCard(c) {
     // なぜ・どう下げたか (stock-checker drop_facts・2026-10-30・事実だけ・効くかは未検証)
     _dropFactsHtml(b.drop_facts) +
     block('📏', '値動きの大きさ', b.volatility, '#f59e0b') +
-    block('📐', 'よく売買された価格帯', b.levels, '#8b5cf6') +
+    block('📐', plain ? '売買の多い値段' : 'よく売買された価格帯', b.levels, '#8b5cf6') +
     block('📍', 'いまの位置 (チャートの数字)', b.position, '#0ea5e9') +
     (codeId ? '<div id="chart_' + codeId + '" style="display:none;margin-bottom:8px"></div>' : '') +
     block('📊', '直近決算', b.earnings, '#10b981') +
-    block('💰', '参考指標', b.valuation, 'var(--t3)') +
+    block('💰', plain ? '株価の水準' : '参考指標', b.valuation, 'var(--t3)') +
     // 大量保有報告書 (EDINET・stock-checker large_holdings_view・2026-10-10)。**事実だけ**
     // (提出者・保有割合・種類・日付・保有目的の原文の先頭)。直近 90 日・提出者ごとに最新。
     // 並び順・顔ぶれには使わない。flag OFF の間は b.large_holding が空で何も出ない。
@@ -1843,6 +1862,10 @@ function renderCandidateBrief(d) {
     return;
   }
 
+  const plain = d.plain_words === true;
+  _swapWords('briefTitle', plain);
+  _swapWords('briefWords', plain);
+
   if (countEl) {
     countEl.textContent = d.count ? '(' + d.count + '件)' : '';
   }
@@ -1868,7 +1891,7 @@ function renderCandidateBrief(d) {
     return;
   }
 
-  const cardsHtml = d.candidates.map(s => _renderBriefCard(s)).join('');
+  const cardsHtml = d.candidates.map(s => _renderBriefCard(s, plain)).join('');
   // P5: 見送りワンタップ — 候補を見た上での「今週はやらない」も記録 (質>件数・習慣維持)
   const skipBtnHtml =
     '<div style="text-align:center;margin-top:10px;">' +
@@ -2143,7 +2166,7 @@ function renderForwardHumanCompareFromCache() {
   }
 }
 
-function _renderBriefCard(s) {
+function _renderBriefCard(s, plain) {
   const b = s.brief || {};
   const hasGuardian = !!b.guardian;
   
@@ -2178,6 +2201,7 @@ function _renderBriefCard(s) {
       '</div>' +
       '<div style="text-align:right;white-space:nowrap;margin-left:6px;">' +
         '<div style="font-size:11px;color:var(--t3);">PEG ' + _escape(pegVal) + '</div>' +
+        (plain ? '<div style="font-size:9px;color:var(--t3);">利益の伸びと比べた株価</div>' : '') +
         (function () {
           // P2: 👀 ウォッチ toggle (公開JSON由来の code は英数字のみに sanitize して onclick へ)
           const codeId = String(s.code || '').replace(/[^0-9A-Za-z]/g, '');
@@ -2201,11 +2225,11 @@ function _renderBriefCard(s) {
   }
 
   // 3. 各項目の表示文言 (スマホ向けタイトル明記と箇条書き背景化)
-  const asOfShortStr = b.as_of_short ? ' <span style="font-size:9px;color:var(--t3);font-weight:normal;">(空売残は ' + _escape(b.as_of_short) + ' 時点)</span>' : '';
+  const asOfShortStr = b.as_of_short ? ' <span style="font-size:9px;color:var(--t3);font-weight:normal;">(' + (plain ? '空売りの数字は ' : '空売残は ') + _escape(b.as_of_short) + ' 時点)</span>' : '';
   
   const valueHtml = b.value ? 
     '<div style="font-size:11px;color:var(--t2);line-height:1.5;margin-bottom:10px;">' +
-      '<div style="color:var(--purple);font-weight:700;margin-bottom:4px;">💰 割安・クオリティ（質）</div>' +
+      '<div style="color:var(--purple);font-weight:700;margin-bottom:4px;">' + (plain ? '💰 株価の水準と稼ぐ力' : '💰 割安・クオリティ（質）') + '</div>' +
       '<div style="background:var(--s2);padding:8px 12px;border-radius:8px;border-left:3.5px solid var(--purple);">' + formatImuraBrief(b.value) + '</div>' +
     '</div>' : '';
   
@@ -2224,7 +2248,7 @@ function _renderBriefCard(s) {
 
   const demandHtml = b.demand_supply ? 
     '<div style="font-size:11px;color:var(--t2);line-height:1.5;margin-bottom:10px;">' +
-      '<div style="color:var(--yellow);font-weight:700;margin-bottom:4px;">🔄 需給・信用残' + asOfShortStr + '</div>' +
+      '<div style="color:var(--yellow);font-weight:700;margin-bottom:4px;">' + (plain ? '🔄 売り買いの量' : '🔄 需給・信用残') + asOfShortStr + '</div>' +
       '<div style="background:var(--s2);padding:8px 12px;border-radius:8px;border-left:3.5px solid var(--yellow);">' + formatImuraBrief(b.demand_supply) + '</div>' +
     '</div>' : '';
 
@@ -2238,30 +2262,30 @@ function _renderBriefCard(s) {
   const ds = s.demand_supply || {};
   const metricsDetail = 
     '<details style="margin-top:10px;border-top:1.5px dashed var(--border);padding-top:8px;">' +
-      '<summary style="font-size:10px;color:var(--t3);cursor:pointer;user-select:none;padding:2px 0;">📊 生数値・生需給 (参考データ)</summary>' +
+      '<summary style="font-size:10px;color:var(--t3);cursor:pointer;user-select:none;padding:2px 0;">' + (plain ? '📊 もとの数字（参考）' : '📊 生数値・生需給 (参考データ)') + '</summary>' +
       '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px;font-size:10px;color:var(--t2);">' +
         '<div style="background:var(--s2);border-radius:4px;padding:4px;text-align:center;">' +
-          '<div style="color:var(--t3);font-size:8px;">PER / ROE</div>' +
+          '<div style="color:var(--t3);font-size:8px;">' + (plain ? '株価÷利益（PER）/ 元手への利益（ROE）' : 'PER / ROE') + '</div>' +
           '<div>' + (metrics.per != null ? metrics.per + '倍' : '—') + ' / ' + (metrics.roe_pct != null ? metrics.roe_pct + '%' : '—') + '</div>' +
         '</div>' +
         '<div style="background:var(--s2);border-radius:4px;padding:4px;text-align:center;">' +
-          '<div style="color:var(--t3);font-size:8px;">売上 / EPS成長</div>' +
+          '<div style="color:var(--t3);font-size:8px;">' + (plain ? '売上 / 1株の利益（EPS）の伸び' : '売上 / EPS成長') + '</div>' +
           '<div>' + (metrics.growth_yoy_pct != null ? '+' + metrics.growth_yoy_pct + '%' : '—') + ' / ' + (metrics.eps_growth_yoy_pct != null ? '+' + metrics.eps_growth_yoy_pct + '%' : '—') + '</div>' +
         '</div>' +
         '<div style="background:var(--s2);border-radius:4px;padding:4px;text-align:center;">' +
-          '<div style="color:var(--t3);font-size:8px;">売買代金 / 修正</div>' +
+          '<div style="color:var(--t3);font-size:8px;">' + (plain ? '1日の売買代金 / 見通しの引き上げ' : '売買代金 / 修正') + '</div>' +
           '<div>' + (metrics.adv_jpy != null ? (metrics.adv_jpy / 1e8).toFixed(1) + '億円' : '—') + ' / ' + (metrics.upward_revision ? '🆙' : '—') + '</div>' +
         '</div>' +
         '<div style="background:var(--s2);border-radius:4px;padding:4px;text-align:center;">' +
-          '<div style="color:var(--t3);font-size:8px;">信用倍率</div>' +
+          '<div style="color:var(--t3);font-size:8px;">' + (plain ? '信用取引の買い÷売り（信用倍率）' : '信用倍率') + '</div>' +
           '<div>' + (ds.margin_ratio != null ? ds.margin_ratio + '倍' : '—') + '</div>' +
         '</div>' +
         '<div style="background:var(--s2);border-radius:4px;padding:4px;text-align:center;">' +
-          '<div style="color:var(--t3);font-size:8px;">出来高比 / 20日平</div>' +
+          '<div style="color:var(--t3);font-size:8px;">' + (plain ? '取引の量（20日平均の何倍）/ 20日平均' : '出来高比 / 20日平') + '</div>' +
           '<div>' + (ds.vol_ratio != null ? '×' + ds.vol_ratio : '—') + ' / ' + (ds.vol_avg20 != null ? (ds.vol_avg20 / 1e3).toFixed(0) + 'k' : '—') + '</div>' +
         '</div>' +
         '<div style="background:var(--s2);border-radius:4px;padding:4px;text-align:center;">' +
-          '<div style="color:var(--t3);font-size:8px;">空売残 / 踏み上げ</div>' +
+          '<div style="color:var(--t3);font-size:8px;">' + (plain ? '空売りの残り / 空売りと取引が増加' : '空売残 / 踏み上げ') + '</div>' +
           '<div>' + (ds.short_balance_pct != null ? ds.short_balance_pct + '%' : '—') + ' / ' + (b.squeeze ? '🚀' : '—') + '</div>' +
         '</div>' +
       '</div>' +
@@ -2273,7 +2297,7 @@ function _renderBriefCard(s) {
     bodyHtml = 
       '<details style="margin-top:10px;">' +
         '<summary style="font-size:11.5px;color:var(--red);cursor:pointer;user-select:none;font-weight:700;padding:6px 10px;background:rgba(239,68,68,.05);border:1px solid rgba(239,68,68,.2);border-radius:6px;list-style:none;text-align:center;">' +
-          '⚠️ データ番人警告あり — タップで翻訳ブリーフを展開' +
+          (plain ? '⚠️ 数字の確認が必要 — タップで説明を開く' : '⚠️ データ番人警告あり — タップで翻訳ブリーフを展開') +
         '</summary>' +
         '<div style="margin-top:10px;">' +
           valueHtml +
@@ -2436,16 +2460,17 @@ function buildChartSVG(ch) {
     'role="img" aria-label="日足チャート">' + svg + '</svg>';
 }
 
-function chartCaption(ch) {
+function chartCaption(ch, plain) {
   const l = (ch && ch.lines) || {};
   return '日足' + ((ch && ch.n) || 0) + '本 (' + _escape((ch && ch.from) || '') + '〜' +
     _escape((ch && ch.to) || '') + ')。' +
-    '<span style="color:#f59e0b">━</span>MA25 ' +
-    '<span style="color:#6366f1">━</span>MA75 ' +
-    '<span style="color:#ef4444">┄</span>-8%ストップ' + (l.stop ? '(' + _niceNum(l.stop) + '円)' : '') +
-    ' <span style="color:#8b5cf6">┄</span>高安が集まった価格 ' +
-    '<span style="color:#8b5cf6">▭</span>最も売買が多かった価格帯。' +
-    '価格帯は日足からの推計で、そこで反発するという意味ではありません (予測力は未測定)。52週高安は範囲外。';
+    '<span style="color:#f59e0b">━</span>' + (plain ? '25日の平均株価 ' : 'MA25 ') +
+    '<span style="color:#6366f1">━</span>' + (plain ? '75日の平均株価 ' : 'MA75 ') +
+    '<span style="color:#ef4444">┄</span>' + (plain ? '-8%の損切りライン' : '-8%ストップ') + (l.stop ? '(' + _niceNum(l.stop) + '円)' : '') +
+    ' <span style="color:#8b5cf6">┄</span>' + (plain ? '高値・安値が何度もついた値段 ' : '高安が集まった価格 ') +
+    '<span style="color:#8b5cf6">▭</span>' + (plain
+      ? 'いちばん売買が多かった値段。値段は日足からの推計で、そこで株価が止まる・向きが変わるという意味ではありません（効くかは未測定）。52週の高値・安値は入っていません。'
+      : '最も売買が多かった価格帯。価格帯は日足からの推計で、そこで反発するという意味ではありません (予測力は未測定)。52週高安は範囲外。');
 }
 
 async function toggleInlineChart(codeId) {
@@ -2469,7 +2494,7 @@ async function toggleInlineChart(codeId) {
   }
   box.innerHTML = buildChartSVG(ch) +
     '<div style="font-size:9px;color:var(--t3);line-height:1.5;margin-top:4px;padding:0 2px">' +
-    chartCaption(ch) + '</div>';
+    chartCaption(ch, (window._pullbackData || {}).plain_words === true) + '</div>';
 }
 
 // ============================================================
