@@ -30,7 +30,7 @@ vm.runInContext([grab('_escape'), grab('_safeUrl'), grab('_marginAlertHtml'), gr
                  grab('_marketScheduleHtml'),
                  'const AI_SECTION_LABELS = {};', grab('_aiCardHtml'), grab('_renderPullbackCard'),
                  'let _pullbackSort = "turn", _pullbackShowAll = false; const PULLBACK_SHOW_LIMIT = 10;',
-                 grab('renderPullback'),
+                 grab('_swapWords'), grab('renderPullback'),
                  'function isShortlisted() { return false; }'].join('\n'), sb);
 const run = c => vm.runInContext(c, sb);
 
